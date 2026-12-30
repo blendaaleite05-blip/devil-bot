@@ -1,1 +1,20 @@
 
+{
+  "name": "devil-bot",
+  "version": "1.0.0",
+  "description": "Bot oficial do servidor DIABAS",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "discord.js": "^14.29.0",
+    "dotenv": "^16.6.1",
+    "pg": "^8.16.3"
+  }
+}
