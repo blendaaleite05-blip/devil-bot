@@ -66,15 +66,12 @@ async function reverterCargoSeNaoVerificado(guildId, discordId, membro, cargo) {
     const verificacaoConcluida =
       resultado.rows[0]?.verificado === true;
 
-    if (verificacaoConcluida) {
-      return;
-    }
+    if (verificacaoConcluida) return;
 
     await membro.roles.remove(
       cargo,
       'Reversão de verificação não concluída.'
     );
-
   } catch (erro) {
     console.error(
       'Não foi possível confirmar o estado da verificação ou reverter o cargo:',
@@ -163,7 +160,6 @@ async function selecionarIndicador(interaction) {
       content:
         'Sua solicitação foi enviada ao membro indicado. Aguarde a resposta dele.'
     });
-
   } catch (erro) {
     console.error('Erro ao iniciar indicação:', erro);
 
@@ -220,10 +216,21 @@ async function processarCodigo(interaction) {
   let membro;
   let cargo;
   let cargoAdicionado = false;
+  let conexaoBloqueio;
 
   try {
     const guildId = interaction.guild.id;
     const discordId = interaction.user.id;
+
+    // Bloqueio compartilhado por servidor e membro.
+    conexaoBloqueio = await banco.connect();
+
+    await conexaoBloqueio.query(
+      `SELECT pg_advisory_lock(
+        hashtextextended($1, 0)
+      )`,
+      [`verificacao:${guildId}:${discordId}`]
+    );
 
     const recursos = await obterRecursos(guildId);
 
@@ -338,7 +345,6 @@ async function processarCodigo(interaction) {
       );
 
       cargoAdicionado = false;
-
     } catch (erro) {
       await reverterCargoSeNaoVerificado(
         guildId,
@@ -357,7 +363,6 @@ async function processarCodigo(interaction) {
       content:
         'Sua verificação foi concluída com sucesso! Seu acesso ao servidor foi liberado.'
     });
-
   } catch (erro) {
     console.error('Erro na verificação por código:', erro);
 
@@ -374,6 +379,19 @@ async function processarCodigo(interaction) {
       content:
         erro.message || 'Não foi possível concluir sua verificação.'
     }).catch(() => {});
+  } finally {
+    if (conexaoBloqueio) {
+      await conexaoBloqueio.query(
+        `SELECT pg_advisory_unlock(
+          hashtextextended($1, 0)
+        )`,
+        [`verificacao:${interaction.guild.id}:${interaction.user.id}`]
+      ).catch(erro => {
+        console.error('Erro ao liberar bloqueio da verificação:', erro);
+      });
+
+      conexaoBloqueio.release();
+    }
   }
 }
 
@@ -428,7 +446,6 @@ export async function executar(interaction) {
     ) {
       await processarResposta(interaction);
     }
-
   } catch (erro) {
     console.error('Erro ao processar interação:', erro);
 
