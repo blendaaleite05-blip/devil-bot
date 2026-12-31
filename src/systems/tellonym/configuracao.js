@@ -11,6 +11,7 @@ export const configuracaoTellonymPadrao = {
   canalPublicacoesId: null,
 
   painel: {
+    mensagemId: null,
     titulo: '🩸 TELLONYM',
     descricao:
       'Envie mensagens para outras pessoas do servidor, anonimamente ou revelando sua identidade.',
