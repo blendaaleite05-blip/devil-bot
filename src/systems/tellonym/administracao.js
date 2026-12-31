@@ -1,0 +1,468 @@
+
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelSelectMenuBuilder,
+  ChannelType,
+  EmbedBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle
+} from 'discord.js';
+
+import { config } from '../../config/ambiente.js';
+
+import {
+  obterConfiguracaoCompletaTellonym,
+  atualizarConfiguracaoTellonym
+} from './configuracao.js';
+
+import { construirPainelTellonym } from './componentes.js';
+
+async function criarEmbedAdministracao(guild) {
+  const c = await obterConfiguracaoCompletaTellonym(guild.id);
+
+  const canalPainel = c.canalPainelId
+    ? `<#${c.canalPainelId}>`
+    : 'Não configurado';
+
+  const canalPublicacoes = c.canalPublicacoesId
+    ? `<#${c.canalPublicacoesId}>`
+    : 'Não configurado';
+
+  return new EmbedBuilder()
+    .setColor(c.visual.corBorda || '#8F1838')
+    .setTitle('🩸 DIABAS — ADMINISTRAÇÃO DO TELLONYM')
+    .setDescription(
+      `**Sistema:** ${c.ativo ? '🟢 Ativado' : '🔴 Desativado'}\n` +
+      `**Painel publicado:** ${c.painel.mensagemId ? '🟢 Sim' : '🔴 Não'}\n\n` +
+      '**CANAIS**\n' +
+      `Painel de envio: ${canalPainel}\n` +
+      `Publicações: ${canalPublicacoes}\n\n` +
+      '**ENVIO DE TELLONYM**\n' +
+      `Anônimo: ${c.envio.permitirAnonimo ? '🟢' : '🔴'}\n` +
+      `Identificado: ${c.envio.permitirIdentificacao ? '🟢' : '🔴'}\n` +
+      `Sem destinatário: ${c.envio.permitirSemDestinatario ? '🟢' : '🔴'}\n` +
+      `Máximo de destinatários: ${c.envio.limiteDestinatarios}\n` +
+      `Limite de caracteres: ${c.envio.limiteCaracteres}\n\n` +
+      '**COMENTÁRIOS**\n' +
+      `Sistema: ${c.comentarios.ativados ? '🟢 Ativado' : '🔴 Desativado'}\n` +
+      `Botão: ${c.comentarios.textoBotao}\n\n` +
+      '**BARRINHA ORNAMENTAL**\n' +
+      `${c.divisoria.ativada ? '🟢 Ativada' : '🔴 Desativada'}\n` +
+      `${c.divisoria.imagemUrl ? 'Imagem configurada' : 'Imagem ainda não enviada'}`
+    )
+    .setFooter({
+      text: 'DEVIL BOT • Configurações do Tellonym'
+    });
+}
+
+export async function criarPainelAdministracaoTellonym(guild) {
+  const c = await obterConfiguracaoCompletaTellonym(guild.id);
+
+  const seletorPainel = new ChannelSelectMenuBuilder()
+    .setCustomId('tellonym:admin:canal_painel')
+    .setPlaceholder('Selecionar canal do painel de envio')
+    .setChannelTypes([ChannelType.GuildText]);
+
+  const seletorPublicacoes = new ChannelSelectMenuBuilder()
+    .setCustomId('tellonym:admin:canal_publicacoes')
+    .setPlaceholder('Selecionar canal das publicações')
+    .setChannelTypes([ChannelType.GuildText]);
+
+  const botoes = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('tellonym:admin:publicar')
+      .setLabel('Publicar painel')
+      .setStyle(ButtonStyle.Success),
+
+    new ButtonBuilder()
+      .setCustomId('tellonym:admin:editar')
+      .setLabel('Editar textos')
+      .setStyle(ButtonStyle.Primary),
+
+    new ButtonBuilder()
+      .setCustomId('tellonym:admin:opcoes')
+      .setLabel('Opções de envio')
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('tellonym:admin:comentarios')
+      .setLabel('Comentários')
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('tellonym:admin:alternar')
+      .setLabel(c.ativo ? 'Desativar' : 'Ativar')
+      .setStyle(ButtonStyle.Danger)
+  );
+
+  return {
+    embeds: [await criarEmbedAdministracao(guild)],
+    components: [
+      new ActionRowBuilder().addComponents(seletorPainel),
+      new ActionRowBuilder().addComponents(seletorPublicacoes),
+      botoes
+    ]
+  };
+}
+
+function criarModalEdicao(configuracao) {
+  const modal = new ModalBuilder()
+    .setCustomId('tellonym:admin:salvar_textos')
+    .setTitle('Personalizar Tellonym');
+
+  const campos = [
+    {
+      id: 'titulo',
+      nome: 'Título do painel',
+      valor: configuracao.painel.titulo,
+      limite: 100,
+      estilo: TextInputStyle.Short
+    },
+    {
+      id: 'descricao',
+      nome: 'Descrição do painel',
+      valor: configuracao.painel.descricao,
+      limite: 400,
+      estilo: TextInputStyle.Paragraph
+    },
+    {
+      id: 'botao',
+      nome: 'Texto do botão de envio',
+      valor: configuracao.painel.textoBotao,
+      limite: 80,
+      estilo: TextInputStyle.Short
+    },
+    {
+      id: 'comentarios',
+      nome: 'Texto do botão de comentários',
+      valor: configuracao.comentarios.textoBotao,
+      limite: 80,
+      estilo: TextInputStyle.Short
+    },
+    {
+      id: 'cor',
+      nome: 'Cor principal em hexadecimal',
+      valor: configuracao.painel.cor,
+      limite: 7,
+      estilo: TextInputStyle.Short
+    }
+  ];
+
+  for (const item of campos) {
+    const campo = new TextInputBuilder()
+      .setCustomId(item.id)
+      .setLabel(item.nome)
+      .setStyle(item.estilo)
+      .setMaxLength(item.limite)
+      .setRequired(true)
+      .setValue(String(item.valor || '').slice(0, item.limite));
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(campo)
+    );
+  }
+
+  return modal;
+}
+
+async function atualizarPainel(interaction) {
+  await interaction.update(
+    await criarPainelAdministracaoTellonym(interaction.guild)
+  );
+}
+
+export async function processarAdministracaoTellonym(interaction) {
+  if (!interaction.customId?.startsWith('tellonym:admin:')) {
+    return false;
+  }
+
+  if (!interaction.guild) return true;
+
+  if (interaction.user.id !== config.ownerId) {
+    await interaction.reply({
+      content: 'Somente a proprietária pode administrar o Tellonym.',
+      ephemeral: true
+    });
+    return true;
+  }
+
+  const id = interaction.customId;
+  const c = await obterConfiguracaoCompletaTellonym(
+    interaction.guild.id
+  );
+
+  if (interaction.isChannelSelectMenu()) {
+    const canalId = interaction.values[0];
+
+    if (id === 'tellonym:admin:canal_painel') {
+      c.canalPainelId = canalId;
+    } else if (id === 'tellonym:admin:canal_publicacoes') {
+      c.canalPublicacoesId = canalId;
+    } else {
+      return true;
+    }
+
+    await atualizarConfiguracaoTellonym(
+      interaction.guild.id,
+      c
+    );
+
+    await atualizarPainel(interaction);
+    return true;
+  }
+
+  if (interaction.isModalSubmit()) {
+    if (id !== 'tellonym:admin:salvar_textos') {
+      return true;
+    }
+
+    const cor = interaction.fields.getTextInputValue('cor').trim();
+
+    if (!/^#[0-9A-Fa-f]{6}$/.test(cor)) {
+      await interaction.reply({
+        content: 'A cor precisa estar no formato hexadecimal, por exemplo #8F1838.',
+        ephemeral: true
+      });
+      return true;
+    }
+
+    await atualizarConfiguracaoTellonym(
+      interaction.guild.id,
+      {
+        painel: {
+          titulo: interaction.fields.getTextInputValue('titulo'),
+          descricao: interaction.fields.getTextInputValue('descricao'),
+          textoBotao: interaction.fields.getTextInputValue('botao'),
+          cor
+        },
+        comentarios: {
+          textoBotao: interaction.fields.getTextInputValue('comentarios')
+        }
+      }
+    );
+
+    await interaction.reply({
+      content: '🩸 Os textos do Tellonym foram atualizados.',
+      ephemeral: true
+    });
+
+    return true;
+  }
+
+  if (!interaction.isButton()) return true;
+
+  if (id === 'tellonym:admin:editar') {
+    await interaction.showModal(
+      criarModalEdicao(c)
+    );
+    return true;
+  }
+
+  if (id === 'tellonym:admin:opcoes') {
+    const opcoes = [
+      ['anonimo', 'Permitir anonimato', c.envio.permitirAnonimo],
+      ['identificado', 'Permitir identificação', c.envio.permitirIdentificacao],
+      ['sem_destinatario', 'Permitir envio sem destinatário', c.envio.permitirSemDestinatario]
+    ];
+
+    const botoes = opcoes.map(([chave, nome, ativo]) =>
+      new ButtonBuilder()
+        .setCustomId(`tellonym:admin:toggle_envio:${chave}`)
+        .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
+        .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
+    );
+
+    await interaction.update({
+      content: '**OPÇÕES DE ENVIO**\nSelecione o que deseja permitir.',
+      embeds: [],
+      components: [
+        new ActionRowBuilder().addComponents(...botoes),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId('tellonym:admin:voltar')
+            .setLabel('Voltar')
+            .setStyle(ButtonStyle.Secondary)
+        )
+      ]
+    });
+
+    return true;
+  }
+
+  if (id.startsWith('tellonym:admin:toggle_envio:')) {
+    const opcao = id.split(':')[3];
+
+    const propriedades = {
+      anonimo: 'permitirAnonimo',
+      identificado: 'permitirIdentificacao',
+      sem_destinatario: 'permitirSemDestinatario'
+    };
+
+    const propriedade = propriedades[opcao];
+    if (!propriedade) return true;
+
+    c.envio[propriedade] = !c.envio[propriedade];
+
+    if (
+      !c.envio.permitirAnonimo &&
+      !c.envio.permitirIdentificacao
+    ) {
+      await interaction.reply({
+        content: 'Você precisa manter pelo menos uma modalidade de envio ativada.',
+        ephemeral: true
+      });
+      return true;
+    }
+
+    await atualizarConfiguracaoTellonym(
+      interaction.guild.id,
+      { envio: c.envio }
+    );
+
+    const opcoes = [
+      ['anonimo', 'Permitir anonimato', c.envio.permitirAnonimo],
+      ['identificado', 'Permitir identificação', c.envio.permitirIdentificacao],
+      ['sem_destinatario', 'Permitir envio sem destinatário', c.envio.permitirSemDestinatario]
+    ];
+
+    const botoes = opcoes.map(([chave, nome, ativo]) =>
+      new ButtonBuilder()
+        .setCustomId(`tellonym:admin:toggle_envio:${chave}`)
+        .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
+        .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
+    );
+
+    await interaction.update({
+      content: '**OPÇÕES DE ENVIO**\nSelecione o que deseja permitir.',
+      embeds: [],
+      components: [
+        new ActionRowBuilder().addComponents(...botoes),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId('tellonym:admin:voltar')
+            .setLabel('Voltar')
+            .setStyle(ButtonStyle.Secondary)
+        )
+      ]
+    });
+
+    return true;
+  }
+
+  if (id === 'tellonym:admin:comentarios') {
+    c.comentarios.ativados = !c.comentarios.ativados;
+
+    await atualizarConfiguracaoTellonym(
+      interaction.guild.id,
+      { comentarios: c.comentarios }
+    );
+
+    await atualizarPainel(interaction);
+    return true;
+  }
+
+  if (id === 'tellonym:admin:voltar') {
+    await atualizarPainel(interaction);
+    return true;
+  }
+
+  if (id === 'tellonym:admin:publicar') {
+    if (!c.canalPainelId) {
+      await interaction.reply({
+        content: 'Selecione primeiro o canal onde o painel será publicado.',
+        ephemeral: true
+      });
+      return true;
+    }
+
+    const canal = await interaction.guild.channels.fetch(
+      c.canalPainelId
+    ).catch(() => null);
+
+    if (!canal || canal.type !== ChannelType.GuildText) {
+      await interaction.reply({
+        content: 'O canal do painel não está disponível. Selecione outro canal.',
+        ephemeral: true
+      });
+      return true;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    try {
+      let mensagem = null;
+
+      if (c.painel.mensagemId) {
+        mensagem = await canal.messages.fetch(
+          c.painel.mensagemId
+        ).catch(() => null);
+      }
+
+      const conteudo = construirPainelTellonym(c);
+
+      if (mensagem) {
+        await mensagem.edit(conteudo);
+      } else {
+        mensagem = await canal.send(conteudo);
+      }
+
+      await atualizarConfiguracaoTellonym(
+        interaction.guild.id,
+        {
+          painel: {
+            mensagemId: mensagem.id
+          }
+        }
+      );
+
+      await interaction.editReply(
+        '🩸 O painel do Tellonym foi publicado ou atualizado com sucesso!'
+      );
+
+      await interaction.message.edit(
+        await criarPainelAdministracaoTellonym(interaction.guild)
+      ).catch(() => {});
+    } catch (erro) {
+      console.error('Erro ao publicar painel do Tellonym:', erro);
+
+      await interaction.editReply(
+        'Não foi possível publicar o painel. Verifique as permissões do bot no canal.'
+      );
+    }
+
+    return true;
+  }
+
+  if (id === 'tellonym:admin:alternar') {
+    if (!c.ativo) {
+      const faltando = [];
+
+      if (!c.canalPainelId) faltando.push('canal do painel');
+      if (!c.canalPublicacoesId) faltando.push('canal das publicações');
+      if (!c.painel.mensagemId) faltando.push('publicação do painel');
+
+      if (faltando.length) {
+        await interaction.reply({
+          content: 'Antes de ativar, configure: ' + faltando.join(', ') + '.',
+          ephemeral: true
+        });
+        return true;
+      }
+    }
+
+    c.ativo = !c.ativo;
+
+    await atualizarConfiguracaoTellonym(
+      interaction.guild.id,
+      { ativo: c.ativo }
+    );
+
+    await atualizarPainel(interaction);
+    return true;
+  }
+
+  return true;
+}
