@@ -21,11 +21,11 @@ export async function processarResposta(interaction) {
   }
 
   const conexao = await banco.connect();
+
+  let transacaoConfirmada = false;
   let cargoAdicionado = false;
   let membroDiscord = null;
   let cargoId = null;
-  let guild = null;
-  let solicitacao = null;
 
   try {
     await conexao.query('BEGIN');
@@ -49,7 +49,7 @@ export async function processarResposta(interaction) {
       return true;
     }
 
-    solicitacao = resultado.rows[0];
+    const solicitacao = resultado.rows[0];
 
     if (solicitacao.metodo !== 'indicacao') {
       await conexao.query('ROLLBACK');
@@ -97,6 +97,7 @@ export async function processarResposta(interaction) {
       );
 
       await conexao.query('COMMIT');
+      transacaoConfirmada = true;
 
       await interaction.update({
         content: 'Essa solicitação expirou e não pode mais ser respondida.',
@@ -118,7 +119,7 @@ export async function processarResposta(interaction) {
         throw new Error('A solicitação não possui servidor registrado.');
       }
 
-      guild = await interaction.client.guilds.fetch(
+      const guild = await interaction.client.guilds.fetch(
         solicitacao.guild_id
       );
 
@@ -141,12 +142,14 @@ export async function processarResposta(interaction) {
         throw new Error('O cargo de membro verificado não existe mais.');
       }
 
-      if (!guild.members.me?.permissions.has('ManageRoles')) {
+      const botMembro = await guild.members.fetchMe();
+
+      if (!botMembro.permissions.has('ManageRoles')) {
         throw new Error('O bot precisa da permissão Gerenciar Cargos.');
       }
 
       if (
-        guild.members.me.roles.highest.comparePositionTo(cargo) <= 0
+        botMembro.roles.highest.comparePositionTo(cargo) <= 0
       ) {
         throw new Error('O cargo do bot precisa estar acima do cargo de verificado.');
       }
@@ -192,6 +195,7 @@ export async function processarResposta(interaction) {
     );
 
     await conexao.query('COMMIT');
+    transacaoConfirmada = true;
 
     await interaction.update({
       content: acao === 'autorizar'
@@ -212,22 +216,24 @@ export async function processarResposta(interaction) {
     return true;
 
   } catch (erro) {
-    await conexao.query('ROLLBACK').catch(() => {});
+    if (!transacaoConfirmada) {
+      await conexao.query('ROLLBACK').catch(() => {});
 
-    // Se o banco falhar depois da atribuição do cargo,
-    // tenta desfazer a alteração no Discord.
-    if (cargoAdicionado && membroDiscord && cargoId) {
-      await membroDiscord.roles.remove(
-        cargoId,
-        'Reversão: falha ao registrar a aprovação no banco'
-      ).catch(() => {});
+      if (cargoAdicionado && membroDiscord && cargoId) {
+        await membroDiscord.roles.remove(
+          cargoId,
+          'Reversão: falha ao registrar a aprovação no banco'
+        ).catch(() => {});
+      }
     }
 
     console.error('Erro ao processar resposta da verificação:', erro);
 
     if (!interaction.replied && !interaction.deferred) {
       await interaction.reply({
-        content: 'Não foi possível concluir a solicitação. A equipe responsável deverá verificar o ocorrido.',
+        content: transacaoConfirmada
+          ? 'A decisão foi registrada, mas houve um problema ao atualizar a mensagem.'
+          : 'Não foi possível concluir a solicitação. A equipe responsável deverá verificar o ocorrido.',
         ephemeral: true
       }).catch(() => {});
     }
