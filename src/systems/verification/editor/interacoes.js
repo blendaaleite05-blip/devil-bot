@@ -18,13 +18,20 @@ import {
   renderizarPainelVerificacao
 } from './renderizar.js';
 
-function criarCampo(id, rotulo, valor, estilo = TextInputStyle.Short, limite = 1000) {
+function criarCampo(
+  id,
+  rotulo,
+  valor,
+  estilo = TextInputStyle.Short,
+  limite = 1000,
+  obrigatorio = true
+) {
   const campo = new TextInputBuilder()
     .setCustomId(id)
     .setLabel(rotulo)
     .setStyle(estilo)
     .setMaxLength(limite)
-    .setRequired(true);
+    .setRequired(obrigatorio);
 
   if (valor !== undefined && valor !== null && valor !== '') {
     campo.setValue(String(valor));
@@ -33,24 +40,38 @@ function criarCampo(id, rotulo, valor, estilo = TextInputStyle.Short, limite = 1
   return new ActionRowBuilder().addComponents(campo);
 }
 
+async function responder(interaction, mensagem) {
+  if (interaction.replied || interaction.deferred) {
+    return interaction.followUp({
+      content: mensagem,
+      flags: MessageFlags.Ephemeral
+    });
+  }
+
+  return interaction.reply({
+    content: mensagem,
+    flags: MessageFlags.Ephemeral
+  });
+}
+
 export async function processarInteracaoEditor(interaction) {
   if (!interaction.customId?.startsWith('verificacao_editor:')) {
     return false;
   }
 
   if (interaction.user.id !== config.ownerId) {
-    await interaction.reply({
-      content: 'Você não tem autorização para editar este painel.',
-      flags: MessageFlags.Ephemeral
-    });
+    await responder(
+      interaction,
+      'Você não tem autorização para editar este painel.'
+    );
     return true;
   }
 
   if (!interaction.guildId) {
-    await interaction.reply({
-      content: 'Este editor só pode ser utilizado dentro do servidor.',
-      flags: MessageFlags.Ephemeral
-    });
+    await responder(
+      interaction,
+      'Este editor só pode ser utilizado dentro do servidor.'
+    );
     return true;
   }
 
@@ -65,11 +86,40 @@ export async function processarInteracaoEditor(interaction) {
       .setTitle('Editar aparência');
 
     modal.addComponents(
-      criarCampo('titulo', 'Título do painel', cfg.aparencia.titulo),
-      criarCampo('descricao', 'Descrição', cfg.aparencia.descricao, TextInputStyle.Paragraph),
-      criarCampo('cor', 'Cor hexadecimal', cfg.aparencia.cor, TextInputStyle.Short, 7),
-      criarCampo('autor', 'Nome do autor', cfg.aparencia.autor.nome || ''),
-      criarCampo('banner', 'URL do banner', cfg.aparencia.banner || '')
+      criarCampo(
+        'titulo',
+        'Título do painel',
+        cfg.aparencia.titulo
+      ),
+      criarCampo(
+        'descricao',
+        'Descrição',
+        cfg.aparencia.descricao,
+        TextInputStyle.Paragraph
+      ),
+      criarCampo(
+        'cor',
+        'Cor hexadecimal',
+        cfg.aparencia.cor,
+        TextInputStyle.Short,
+        7
+      ),
+      criarCampo(
+        'autor',
+        'Nome do autor (opcional)',
+        cfg.aparencia.autor.nome || '',
+        TextInputStyle.Short,
+        100,
+        false
+      ),
+      criarCampo(
+        'banner',
+        'URL do banner (opcional)',
+        cfg.aparencia.banner || '',
+        TextInputStyle.Short,
+        1000,
+        false
+      )
     );
 
     await interaction.showModal(modal);
@@ -77,23 +127,57 @@ export async function processarInteracaoEditor(interaction) {
   }
 
   if (interaction.isModalSubmit() && acao === 'salvar_aparencia') {
-    const cor = interaction.fields.getTextInputValue('cor').trim();
+    const titulo = interaction.fields
+      .getTextInputValue('titulo')
+      .trim();
+
+    const descricao = interaction.fields
+      .getTextInputValue('descricao')
+      .trim();
+
+    const cor = interaction.fields
+      .getTextInputValue('cor')
+      .trim();
+
+    const autor = interaction.fields
+      .getTextInputValue('autor')
+      .trim();
+
+    const banner = interaction.fields
+      .getTextInputValue('banner')
+      .trim();
+
+    if (!titulo || !descricao) {
+      await responder(
+        interaction,
+        'O título e a descrição não podem ficar vazios.'
+      );
+      return true;
+    }
 
     if (!/^#[0-9A-Fa-f]{6}$/.test(cor)) {
-      await interaction.reply({
-        content: 'Informe uma cor válida, como #8B1E3F.',
-        flags: MessageFlags.Ephemeral
-      });
+      await responder(
+        interaction,
+        'Informe uma cor válida, como #8B1E3F.'
+      );
+      return true;
+    }
+
+    if (
+      banner &&
+      !/^https:\/\/\S+$/i.test(banner)
+    ) {
+      await responder(
+        interaction,
+        'O banner precisa ser uma URL HTTPS válida.'
+      );
       return true;
     }
 
     const cfg = await obterPainelVerificacao(interaction.guildId);
 
-    const autor = interaction.fields.getTextInputValue('autor').trim();
-    const banner = interaction.fields.getTextInputValue('banner').trim();
-
-    cfg.aparencia.titulo = interaction.fields.getTextInputValue('titulo').trim();
-    cfg.aparencia.descricao = interaction.fields.getTextInputValue('descricao').trim();
+    cfg.aparencia.titulo = titulo;
+    cfg.aparencia.descricao = descricao;
     cfg.aparencia.cor = cor;
     cfg.aparencia.autor.ativo = Boolean(autor);
     cfg.aparencia.autor.nome = autor;
@@ -101,10 +185,10 @@ export async function processarInteracaoEditor(interaction) {
 
     await salvarRascunhoPainel(interaction.guildId, cfg);
 
-    await interaction.reply({
-      content: 'Aparência salva no rascunho!',
-      flags: MessageFlags.Ephemeral
-    });
+    await responder(
+      interaction,
+      'Aparência salva no rascunho!'
+    );
 
     return true;
   }
@@ -118,10 +202,28 @@ export async function processarInteracaoEditor(interaction) {
       .setTitle('Editar textos');
 
     modal.addComponents(
-      criarCampo('titulo_indicacao', 'Título da indicação', cfg.textos.indicacao.titulo),
-      criarCampo('descricao_indicacao', 'Descrição da indicação', cfg.textos.indicacao.descricao, TextInputStyle.Paragraph),
-      criarCampo('titulo_codigo', 'Título do código', cfg.textos.codigo.titulo),
-      criarCampo('descricao_codigo', 'Descrição do código', cfg.textos.codigo.descricao, TextInputStyle.Paragraph)
+      criarCampo(
+        'titulo_indicacao',
+        'Título da indicação',
+        cfg.textos.indicacao.titulo
+      ),
+      criarCampo(
+        'descricao_indicacao',
+        'Descrição da indicação',
+        cfg.textos.indicacao.descricao,
+        TextInputStyle.Paragraph
+      ),
+      criarCampo(
+        'titulo_codigo',
+        'Título do código',
+        cfg.textos.codigo.titulo
+      ),
+      criarCampo(
+        'descricao_codigo',
+        'Descrição do código',
+        cfg.textos.codigo.descricao,
+        TextInputStyle.Paragraph
+      )
     );
 
     await interaction.showModal(modal);
@@ -131,17 +233,46 @@ export async function processarInteracaoEditor(interaction) {
   if (interaction.isModalSubmit() && acao === 'salvar_textos') {
     const cfg = await obterPainelVerificacao(interaction.guildId);
 
-    cfg.textos.indicacao.titulo = interaction.fields.getTextInputValue('titulo_indicacao').trim();
-    cfg.textos.indicacao.descricao = interaction.fields.getTextInputValue('descricao_indicacao').trim();
-    cfg.textos.codigo.titulo = interaction.fields.getTextInputValue('titulo_codigo').trim();
-    cfg.textos.codigo.descricao = interaction.fields.getTextInputValue('descricao_codigo').trim();
+    const tituloIndicacao = interaction.fields
+      .getTextInputValue('titulo_indicacao')
+      .trim();
+
+    const descricaoIndicacao = interaction.fields
+      .getTextInputValue('descricao_indicacao')
+      .trim();
+
+    const tituloCodigo = interaction.fields
+      .getTextInputValue('titulo_codigo')
+      .trim();
+
+    const descricaoCodigo = interaction.fields
+      .getTextInputValue('descricao_codigo')
+      .trim();
+
+    if (
+      !tituloIndicacao ||
+      !descricaoIndicacao ||
+      !tituloCodigo ||
+      !descricaoCodigo
+    ) {
+      await responder(
+        interaction,
+        'Todos os campos de texto precisam ser preenchidos.'
+      );
+      return true;
+    }
+
+    cfg.textos.indicacao.titulo = tituloIndicacao;
+    cfg.textos.indicacao.descricao = descricaoIndicacao;
+    cfg.textos.codigo.titulo = tituloCodigo;
+    cfg.textos.codigo.descricao = descricaoCodigo;
 
     await salvarRascunhoPainel(interaction.guildId, cfg);
 
-    await interaction.reply({
-      content: 'Textos atualizados e salvos!',
-      flags: MessageFlags.Ephemeral
-    });
+    await responder(
+      interaction,
+      'Textos atualizados e salvos!'
+    );
 
     return true;
   }
@@ -155,10 +286,26 @@ export async function processarInteracaoEditor(interaction) {
       .setTitle('Organização do painel');
 
     modal.addComponents(
-      criarCampo('titulo_visivel', 'Mostrar título? (sim ou nao)', cfg.organizacao.mostrarTitulo ? 'sim' : 'nao'),
-      criarCampo('descricao_visivel', 'Mostrar descrição? (sim ou nao)', cfg.organizacao.mostrarDescricao ? 'sim' : 'nao'),
-      criarCampo('separador_grande', 'Separador grande? (sim ou nao)', cfg.organizacao.separadorGrande ? 'sim' : 'nao'),
-      criarCampo('separador_pequeno', 'Separador pequeno? (sim ou nao)', cfg.organizacao.separadorPequeno ? 'sim' : 'nao')
+      criarCampo(
+        'titulo_visivel',
+        'Mostrar título? (sim ou nao)',
+        cfg.organizacao.mostrarTitulo ? 'sim' : 'nao'
+      ),
+      criarCampo(
+        'descricao_visivel',
+        'Mostrar descrição? (sim ou nao)',
+        cfg.organizacao.mostrarDescricao ? 'sim' : 'nao'
+      ),
+      criarCampo(
+        'separador_grande',
+        'Separador grande? (sim ou nao)',
+        cfg.organizacao.separadorGrande ? 'sim' : 'nao'
+      ),
+      criarCampo(
+        'separador_pequeno',
+        'Separador pequeno? (sim ou nao)',
+        cfg.organizacao.separadorPequeno ? 'sim' : 'nao'
+      )
     );
 
     await interaction.showModal(modal);
@@ -178,13 +325,16 @@ export async function processarInteracaoEditor(interaction) {
     const valores = {};
 
     for (const campo of campos) {
-      const resposta = interaction.fields.getTextInputValue(campo).trim().toLowerCase();
+      const resposta = interaction.fields
+        .getTextInputValue(campo)
+        .trim()
+        .toLowerCase();
 
       if (!['sim', 'nao'].includes(resposta)) {
-        await interaction.reply({
-          content: 'Utilize somente "sim" ou "nao" em todos os campos.',
-          flags: MessageFlags.Ephemeral
-        });
+        await responder(
+          interaction,
+          'Utilize somente "sim" ou "nao" em todos os campos.'
+        );
         return true;
       }
 
@@ -198,10 +348,10 @@ export async function processarInteracaoEditor(interaction) {
 
     await salvarRascunhoPainel(interaction.guildId, cfg);
 
-    await interaction.reply({
-      content: 'Organização atualizada e salva no rascunho!',
-      flags: MessageFlags.Ephemeral
-    });
+    await responder(
+      interaction,
+      'Organização atualizada e salva no rascunho!'
+    );
 
     return true;
   }
@@ -225,10 +375,10 @@ export async function processarInteracaoEditor(interaction) {
 
     await salvarRascunhoPainel(interaction.guildId, cfg);
 
-    await interaction.reply({
-      content: 'Seu rascunho foi salvo com sucesso no banco de dados!',
-      flags: MessageFlags.Ephemeral
-    });
+    await responder(
+      interaction,
+      'Seu rascunho foi salvo com sucesso no banco de dados!'
+    );
 
     return true;
   }
