@@ -70,54 +70,82 @@ export async function enviarSolicitacao({
       .setStyle(ButtonStyle.Danger)
   );
 
-  // Primeiro tenta enviar a solicitação por mensagem privada.
+  // Tenta enviar por mensagem privada.
+  let mensagemDM = null;
+
   try {
-    const mensagem = await indicador.send({
+    mensagemDM = await indicador.send({
       embeds: [embed],
       components: [botoes]
     });
-
-    const atualizacao = await banco.query(
-      `UPDATE verificacoes
-       SET destino = 'dm',
-           canal_id = NULL,
-           atualizado_em = NOW()
-       WHERE id = $1
-         AND status = 'pendente'
-         AND expira_em > NOW()
-       RETURNING id`,
-      [solicitacaoId]
+  } catch (erro) {
+    console.warn(
+      'Não foi possível enviar a solicitação por DM:',
+      erro.message
     );
+  }
 
-    if (atualizacao.rowCount === 0) {
-      await mensagem.edit({
-        content: 'Esta solicitação não está mais disponível.',
+  // Se a DM foi enviada, registra o destino.
+  // Um erro no banco não deve provocar uma segunda solicitação.
+  if (mensagemDM) {
+    try {
+      const atualizacao = await banco.query(
+        `UPDATE verificacoes
+         SET destino = 'dm',
+             canal_id = NULL,
+             atualizado_em = NOW()
+         WHERE id = $1
+           AND status = 'pendente'
+           AND expira_em > NOW()
+         RETURNING id`,
+        [solicitacaoId]
+      );
+
+      if (atualizacao.rowCount === 0) {
+        await mensagemDM.edit({
+          content: 'Esta solicitação não está mais disponível.',
+          embeds: [],
+          components: []
+        }).catch(() => {});
+
+        throw new Error(
+          'A solicitação foi encerrada antes do envio.'
+        );
+      }
+
+      return {
+        sucesso: true,
+        destino: 'dm',
+        solicitacaoId
+      };
+    } catch (erro) {
+      if (
+        erro.message ===
+        'A solicitação foi encerrada antes do envio.'
+      ) {
+        throw erro;
+      }
+
+      await mensagemDM.edit({
+        content:
+          'Não foi possível registrar esta solicitação. Entre em contato com a administração.',
         embeds: [],
         components: []
       }).catch(() => {});
 
-      throw new Error('A solicitação foi encerrada antes do envio.');
+      throw new Error(
+        'A mensagem privada foi enviada, mas não foi possível registrar o envio no banco de dados.'
+      );
     }
-
-    return {
-      sucesso: true,
-      destino: 'dm',
-      solicitacaoId
-    };
-
-  } catch (erro) {
-    if (erro.message === 'A solicitação foi encerrada antes do envio.') {
-      throw erro;
-    }
-
-    console.warn('Não foi possível enviar a solicitação por DM:', erro.message);
   }
 
-  // Se a DM falhar, cria um canal privado para a aprovação.
+  // Se a DM realmente falhou, cria um canal privado.
   const botMembro = guild.members.me ??
     await guild.members.fetchMe();
 
-  if (!botMembro.permissions.has(PermissionFlagsBits.ManageChannels)) {
+  if (!botMembro.permissions.has(
+    PermissionFlagsBits.ManageChannels
+  )) {
     throw new Error('O bot precisa da permissão Gerenciar Canais.');
   }
 
@@ -189,7 +217,9 @@ export async function enviarSolicitacao({
     );
 
     if (atualizacao.rowCount === 0) {
-      throw new Error('A solicitação foi encerrada antes da criação do canal.');
+      throw new Error(
+        'A solicitação foi encerrada antes da criação do canal.'
+      );
     }
 
     return {
@@ -198,7 +228,6 @@ export async function enviarSolicitacao({
       canalId: canal.id,
       solicitacaoId
     };
-
   } catch (erro) {
     await canal.delete().catch(() => {});
     throw erro;
