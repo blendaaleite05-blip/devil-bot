@@ -1,4 +1,3 @@
-
 import {
   EmbedBuilder,
   ActionRowBuilder,
@@ -70,7 +69,6 @@ export async function enviarSolicitacao({
       .setStyle(ButtonStyle.Danger)
   );
 
-  // Tenta enviar por mensagem privada.
   let mensagemDM = null;
 
   try {
@@ -85,8 +83,6 @@ export async function enviarSolicitacao({
     );
   }
 
-  // Se a DM foi enviada, registra o destino.
-  // Um erro no banco não deve provocar uma segunda solicitação.
   if (mensagemDM) {
     try {
       const atualizacao = await banco.query(
@@ -139,66 +135,67 @@ export async function enviarSolicitacao({
     }
   }
 
-  // Se a DM realmente falhou, cria um canal privado.
-  const botMembro = guild.members.me ??
-    await guild.members.fetchMe();
-
-  if (!botMembro.permissions.has(
-    PermissionFlagsBits.ManageChannels
-  )) {
-    throw new Error('O bot precisa da permissão Gerenciar Canais.');
-  }
-
-  const permissoes = [
-    {
-      id: guild.id,
-      deny: [PermissionFlagsBits.ViewChannel]
-    },
-    {
-      id: indicador.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.SendMessages
-      ]
-    },
-    {
-      id: solicitante.id,
-      deny: [PermissionFlagsBits.ViewChannel]
-    },
-    {
-      id: botMembro.id,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.ManageChannels,
-        PermissionFlagsBits.ManageMessages
-      ]
-    }
-  ];
-
-  for (const cargoId of equipeRoleIds) {
-    if (!guild.roles.cache.has(cargoId)) continue;
-
-    permissoes.push({
-      id: cargoId,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.SendMessages
-      ]
-    });
-  }
-
-  const canal = await guild.channels.create({
-    name: 'aprovar・acesso',
-    type: ChannelType.GuildText,
-    topic: `Solicitação de aprovação #${solicitacaoId}`,
-    permissionOverwrites: permissoes
-  });
+  let canal = null;
 
   try {
+    const botMembro = guild.members.me ??
+      await guild.members.fetchMe();
+
+    if (!botMembro.permissions.has(
+      PermissionFlagsBits.ManageChannels
+    )) {
+      throw new Error('O bot precisa da permissão Gerenciar Canais.');
+    }
+
+    const permissoes = [
+      {
+        id: guild.id,
+        deny: [PermissionFlagsBits.ViewChannel]
+      },
+      {
+        id: indicador.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.SendMessages
+        ]
+      },
+      {
+        id: solicitante.id,
+        deny: [PermissionFlagsBits.ViewChannel]
+      },
+      {
+        id: botMembro.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.ManageChannels,
+          PermissionFlagsBits.ManageMessages
+        ]
+      }
+    ];
+
+    for (const cargoId of equipeRoleIds) {
+      if (!guild.roles.cache.has(cargoId)) continue;
+
+      permissoes.push({
+        id: cargoId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.SendMessages
+        ]
+      });
+    }
+
+    canal = await guild.channels.create({
+      name: 'aprovar・acesso',
+      type: ChannelType.GuildText,
+      topic: `Solicitação de aprovação #${solicitacaoId}`,
+      permissionOverwrites: permissoes
+    });
+
     await canal.send({
       embeds: [embed],
       components: [botoes]
@@ -228,8 +225,38 @@ export async function enviarSolicitacao({
       canalId: canal.id,
       solicitacaoId
     };
+
   } catch (erro) {
-    await canal.delete().catch(() => {});
-    throw erro;
+    if (canal) {
+      await canal.delete(
+        'Falha ao entregar ou registrar a solicitação de indicação'
+      ).catch(() => {});
+    }
+
+    try {
+      await banco.query(
+        `UPDATE verificacoes
+         SET status = 'falha_envio',
+             atualizado_em = NOW()
+         WHERE id = $1
+           AND status = 'pendente'`,
+        [solicitacaoId]
+      );
+    } catch (erroBanco) {
+      console.error(
+        'Não foi possível encerrar a solicitação que falhou:',
+        erroBanco
+      );
+    }
+
+    console.error(
+      'Falha ao entregar solicitação por canal privado:',
+      erro
+    );
+
+    throw new Error(
+      erro.message ||
+      'Não foi possível enviar a solicitação. Tente novamente.'
+    );
   }
 }
