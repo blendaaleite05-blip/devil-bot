@@ -34,6 +34,14 @@ export async function prepararBancoTellonym() {
       criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS tellonym_divisorias (
+      guild_id VARCHAR(20) PRIMARY KEY,
+      imagem BYTEA NOT NULL,
+      content_type VARCHAR(100) NOT NULL,
+      nome_arquivo VARCHAR(255) NOT NULL,
+      atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     CREATE INDEX IF NOT EXISTS
       idx_tellonym_publicacoes_guild
       ON tellonym_publicacoes(guild_id, criado_em DESC);
@@ -61,7 +69,10 @@ export async function obterConfiguracaoTellonym(guildId) {
   return resultado.rows[0]?.configuracoes || {};
 }
 
-export async function salvarConfiguracaoTellonym(guildId, configuracoes) {
+export async function salvarConfiguracaoTellonym(
+  guildId,
+  configuracoes
+) {
   await banco.query(
     `INSERT INTO tellonym_configuracoes
       (guild_id, configuracoes, atualizado_em)
@@ -71,6 +82,70 @@ export async function salvarConfiguracaoTellonym(guildId, configuracoes) {
        configuracoes = EXCLUDED.configuracoes,
        atualizado_em = NOW()`,
     [guildId, JSON.stringify(configuracoes)]
+  );
+
+  return true;
+}
+
+export async function salvarDivisoriaTellonym({
+  guildId,
+  imagem,
+  contentType,
+  nomeArquivo
+}) {
+  if (!Buffer.isBuffer(imagem)) {
+    throw new Error('A imagem da barrinha é inválida.');
+  }
+
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(contentType)) {
+    throw new Error('Formato de imagem não permitido.');
+  }
+
+  await banco.query(
+    `INSERT INTO tellonym_divisorias (
+      guild_id,
+      imagem,
+      content_type,
+      nome_arquivo,
+      atualizado_em
+    )
+    VALUES ($1, $2, $3, $4, NOW())
+    ON CONFLICT (guild_id)
+    DO UPDATE SET
+      imagem = EXCLUDED.imagem,
+      content_type = EXCLUDED.content_type,
+      nome_arquivo = EXCLUDED.nome_arquivo,
+      atualizado_em = NOW()`,
+    [
+      guildId,
+      imagem,
+      contentType,
+      nomeArquivo
+    ]
+  );
+
+  return true;
+}
+
+export async function obterDivisoriaTellonym(guildId) {
+  const resultado = await banco.query(
+    `SELECT
+      imagem,
+      content_type,
+      nome_arquivo
+     FROM tellonym_divisorias
+     WHERE guild_id = $1`,
+    [guildId]
+  );
+
+  return resultado.rows[0] || null;
+}
+
+export async function removerDivisoriaTellonym(guildId) {
+  await banco.query(
+    `DELETE FROM tellonym_divisorias
+     WHERE guild_id = $1`,
+    [guildId]
   );
 
   return true;
