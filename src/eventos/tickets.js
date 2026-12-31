@@ -14,6 +14,10 @@ import {
   processarSalvarTicket
 } from '../systems/tickets/transcricao.js';
 
+import {
+  processarFechamentoTicket
+} from '../systems/tickets/fechamento.js';
+
 export const nome = 'interactionCreate';
 
 export async function executar(interaction) {
@@ -25,6 +29,8 @@ export async function executar(interaction) {
     if (await processarCallTicket(interaction)) return;
 
     if (await processarSalvarTicket(interaction)) return;
+
+    if (await processarFechamentoTicket(interaction)) return;
 
   } catch (erro) {
     console.error(
