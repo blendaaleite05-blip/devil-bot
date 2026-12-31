@@ -6,34 +6,43 @@ export async function criarIndicacao(solicitanteId, indicadorId) {
     throw new Error('Você não pode indicar a si mesmo.');
   }
 
-  const resultado = await banco.query(
-    `SELECT id FROM verificacoes
+  // Confere se quem está indicando já foi verificado.
+  const indicador = await banco.query(
+    `SELECT verificado
+     FROM membros
+     WHERE discord_id = $1`,
+    [indicadorId]
+  );
+
+  if (
+    indicador.rows.length === 0 ||
+    indicador.rows[0].verificado !== true
+  ) {
+    throw new Error(
+      'Essa pessoa ainda não possui acesso liberado ao servidor.'
+    );
+  }
+
+  // Impede o solicitante de manter duas solicitações pendentes.
+  const pendente = await banco.query(
+    `SELECT id
+     FROM verificacoes
      WHERE solicitante_id = $1
      AND status = 'pendente'
      LIMIT 1`,
     [solicitanteId]
   );
 
-  if (resultado.rows.length > 0) {
+  if (pendente.rows.length > 0) {
     throw new Error('Você já possui uma solicitação pendente.');
   }
 
-  const indicacaoAnterior = await banco.query(
-    `SELECT id FROM verificacoes
-     WHERE indicador_id = $1
-     AND status IN ('pendente', 'aprovada')
-     LIMIT 1`,
-    [indicadorId]
-  );
-
-  if (indicacaoAnterior.rows.length > 0) {
-    throw new Error('Esta pessoa já possui uma indicação registrada.');
-  }
-
+  // Registra a nova solicitação.
   const solicitacao = await banco.query(
     `INSERT INTO verificacoes
       (solicitante_id, indicador_id, metodo, status, expira_em)
-     VALUES ($1, $2, 'indicacao', 'pendente', NOW() + INTERVAL '24 hours')
+     VALUES ($1, $2, 'indicacao', 'pendente',
+       NOW() + INTERVAL '24 hours')
      RETURNING id`,
     [solicitanteId, indicadorId]
   );
@@ -43,7 +52,9 @@ export async function criarIndicacao(solicitanteId, indicadorId) {
 
 export async function consultarIndicacao(id) {
   const resultado = await banco.query(
-    `SELECT * FROM verificacoes WHERE id = $1`,
+    `SELECT *
+     FROM verificacoes
+     WHERE id = $1`,
     [id]
   );
 
