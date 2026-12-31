@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   UserSelectMenuBuilder,
@@ -367,6 +368,11 @@ async function processarCodigo(interaction) {
         guildId,
         discordId
       );
+
+      // A verificação já foi confirmada no banco.
+      // Uma falha na limpeza não deve remover o cargo.
+      cargoAdicionado = false;
+
     } catch (erro) {
       await membro.roles.remove(
         cargo,
