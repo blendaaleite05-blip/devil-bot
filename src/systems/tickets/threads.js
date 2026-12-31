@@ -1,5 +1,8 @@
 
-import { ChannelType } from 'discord.js';
+import {
+  ChannelType,
+  PermissionFlagsBits
+} from 'discord.js';
 
 export async function criarThreadTicket({
   guild,
@@ -28,6 +31,28 @@ export async function criarThreadTicket({
     throw new Error('O cargo de suporte não foi encontrado.');
   }
 
+  const botMembro = guild.members.me
+    ?? await guild.members.fetchMe();
+
+  const permissoes = canalPai.permissionsFor(botMembro);
+
+  const permissoesNecessarias = [
+    PermissionFlagsBits.ViewChannel,
+    PermissionFlagsBits.CreatePrivateThreads,
+    PermissionFlagsBits.SendMessagesInThreads,
+    PermissionFlagsBits.ManageThreads
+  ];
+
+  const faltando = permissoesNecessarias.filter(
+    permissao => !permissoes?.has(permissao)
+  );
+
+  if (faltando.length > 0) {
+    throw new Error(
+      'O DEVIL BOT não possui todas as permissões necessárias no canal de tickets.'
+    );
+  }
+
   const nomeLimpo = String(nomeSolicitante)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -48,17 +73,14 @@ export async function criarThreadTicket({
   });
 
   try {
-    // Adiciona a pessoa que abriu o atendimento.
     await thread.members.add(solicitanteId);
 
-    // Busca os membros que possuem o cargo de suporte.
     const membros = await guild.members.fetch();
 
     const equipeSuporte = membros.filter(
       membro => membro.roles.cache.has(cargoSuporteId)
     );
 
-    // Adiciona individualmente a equipe ao tópico privado.
     for (const membro of equipeSuporte.values()) {
       await thread.members.add(membro.id);
     }
