@@ -266,3 +266,294 @@ async function abrirEdicaoElemento(interaction, configuracao, id) {
 
   await interaction.showModal(modal);
 }
+export async function processarInteracaoPainel(interaction) {
+  if (!interaction.customId?.startsWith('painel_editor:')) {
+    return false;
+  }
+
+  if (interaction.user.id !== config.ownerId) {
+    await responder(interaction, 'Você não tem autorização para administrar painéis.');
+    return true;
+  }
+
+  if (!interaction.guildId) {
+    await responder(interaction, 'Essa ação só pode ser utilizada dentro do servidor.');
+    return true;
+  }
+
+  try {
+    let configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    const id = interaction.customId;
+
+    if (id === 'painel_editor:adicionar_texto') {
+      await interaction.showModal(
+        new ModalBuilder()
+          .setCustomId('painel_editor:salvar_texto')
+          .setTitle('Adicionar texto')
+          .addComponents(
+            campo(
+              'conteudo',
+              'Conteúdo do texto',
+              '',
+              TextInputStyle.Paragraph,
+              4000,
+              true
+            )
+          )
+      );
+      return true;
+    }
+
+    if (id === 'painel_editor:salvar_texto') {
+      const conteudo = obterTexto(interaction, 'conteudo');
+
+      configuracao = await adicionarElementoPainel(
+        configuracao,
+        'texto',
+        { conteudo }
+      );
+
+      await responder(interaction, 'Texto adicionado ao painel!');
+      return true;
+    }
+
+    if (id === 'painel_editor:adicionar_imagem') {
+      await interaction.showModal(
+        new ModalBuilder()
+          .setCustomId('painel_editor:salvar_imagem')
+          .setTitle('Adicionar imagem')
+          .addComponents(
+            campo('url', 'URL da imagem', '', TextInputStyle.Short, 1000, true)
+          )
+      );
+      return true;
+    }
+
+    if (id === 'painel_editor:salvar_imagem') {
+      const url = obterTexto(interaction, 'url');
+
+      if (!validarUrl(url)) {
+        await responder(interaction, 'Informe uma URL válida começando com http:// ou https://.');
+        return true;
+      }
+
+      configuracao = await adicionarElementoPainel(
+        configuracao,
+        'imagem',
+        { url }
+      );
+
+      await responder(interaction, 'Imagem adicionada ao painel!');
+      return true;
+    }
+
+    if (id === 'painel_editor:adicionar_galeria') {
+      await interaction.showModal(
+        new ModalBuilder()
+          .setCustomId('painel_editor:salvar_galeria')
+          .setTitle('Adicionar galeria')
+          .addComponents(
+            campo(
+              'imagens',
+              'URLs das imagens, uma por linha',
+              '',
+              TextInputStyle.Paragraph,
+              4000,
+              true
+            )
+          )
+      );
+      return true;
+    }
+
+    if (id === 'painel_editor:salvar_galeria') {
+      const imagens = obterTexto(interaction, 'imagens')
+        .split('\n')
+        .map(url => url.trim())
+        .filter(Boolean);
+
+      if (!imagens.length || imagens.length > 10 || imagens.some(url => !validarUrl(url))) {
+        await responder(interaction, 'Informe de 1 a 10 URLs válidas, uma por linha.');
+        return true;
+      }
+
+      configuracao = await adicionarElementoPainel(
+        configuracao,
+        'galeria',
+        { imagens }
+      );
+
+      await responder(interaction, 'Galeria adicionada ao painel!');
+      return true;
+    }
+
+    if (id === 'painel_editor:adicionar_separador') {
+      configuracao = await adicionarElementoPainel(
+        configuracao,
+        'separador',
+        { tamanho: 'grande' }
+      );
+
+      await responder(interaction, 'Separador adicionado ao painel!');
+      return true;
+    }
+
+    if (id === 'painel_editor:adicionar_botao') {
+      await interaction.showModal(
+        new ModalBuilder()
+          .setCustomId('painel_editor:salvar_botao')
+          .setTitle('Adicionar botão')
+          .addComponents(
+            campo('texto', 'Texto do botão', '', TextInputStyle.Short, 80, true),
+            campo('url', 'Link do botão', '', TextInputStyle.Short, 1000, true),
+            campo('emoji', 'Emoji opcional', '', TextInputStyle.Short, 100)
+          )
+      );
+      return true;
+    }
+
+    if (id === 'painel_editor:salvar_botao') {
+      const texto = obterTexto(interaction, 'texto');
+      const url = obterTexto(interaction, 'url');
+      const emoji = obterTexto(interaction, 'emoji');
+
+      if (!validarUrl(url)) {
+        await responder(interaction, 'Informe um link válido começando com http:// ou https://.');
+        return true;
+      }
+
+      configuracao = await adicionarElementoPainel(
+        configuracao,
+        'botao',
+        { texto, url, emoji: emoji || null }
+      );
+
+      await responder(interaction, 'Botão adicionado ao painel!');
+      return true;
+    }
+
+    if (id === 'painel_editor:aparencia') {
+      const aparencia = configuracao.aparencia;
+
+      const modal = new ModalBuilder()
+        .setCustomId('painel_editor:salvar_aparencia')
+        .setTitle('Aparência do painel');
+
+      modal.addComponents(
+        campo('titulo', 'Título', aparencia.titulo || '', TextInputStyle.Short, 256),
+        campo('descricao', 'Descrição', aparencia.descricao || '', TextInputStyle.Paragraph, 4000),
+        campo('cor', 'Cor hexadecimal (#8B1E3F)', aparencia.cor || '#8B1E3F', TextInputStyle.Short, 7),
+        campo('banner', 'URL do banner (opcional)', aparencia.banner || '', TextInputStyle.Short, 1000),
+        campo('thumbnail', 'URL da thumbnail (opcional)', aparencia.thumbnail || '', TextInputStyle.Short, 1000)
+      );
+
+      await interaction.showModal(modal);
+      return true;
+    }
+
+    if (id === 'painel_editor:salvar_aparencia') {
+      const titulo = obterTexto(interaction, 'titulo');
+      const descricao = obterTexto(interaction, 'descricao');
+      const cor = obterTexto(interaction, 'cor');
+      const banner = obterTexto(interaction, 'banner');
+      const thumbnail = obterTexto(interaction, 'thumbnail');
+
+      if (!/^#[0-9a-fA-F]{6}$/.test(cor)) {
+        await responder(interaction, 'A cor precisa estar no formato hexadecimal, como #8B1E3F.');
+        return true;
+      }
+
+      if (!validarUrl(banner) || !validarUrl(thumbnail)) {
+        await responder(interaction, 'As URLs do banner e da thumbnail precisam ser válidas.');
+        return true;
+      }
+
+      configuracao.aparencia = {
+        ...configuracao.aparencia,
+        titulo,
+        descricao,
+        cor,
+        banner: banner || null,
+        thumbnail: thumbnail || null
+      };
+
+      await salvarRascunhoPainel(configuracao);
+      await responder(interaction, 'Aparência salva no rascunho!');
+      return true;
+    }
+
+    if (id === 'painel_editor:autor') {
+      const aparencia = configuracao.aparencia;
+
+      const modal = new ModalBuilder()
+        .setCustomId('painel_editor:salvar_autor')
+        .setTitle('Configurar autor');
+
+      modal.addComponents(
+        campo('nome', 'Nome do autor', aparencia.autor?.nome || '', TextInputStyle.Short, 256),
+        campo('icone', 'URL do ícone (opcional)', aparencia.autor?.icone || '', TextInputStyle.Short, 1000)
+      );
+
+      await interaction.showModal(modal);
+      return true;
+    }
+
+    if (id === 'painel_editor:salvar_autor') {
+      const nome = obterTexto(interaction, 'nome');
+      const icone = obterTexto(interaction, 'icone');
+
+      if (!validarUrl(icone)) {
+        await responder(interaction, 'A URL do ícone precisa ser válida.');
+        return true;
+      }
+
+      configuracao.aparencia.autor = {
+        ativo: Boolean(nome),
+        nome,
+        icone: icone || null
+      };
+
+      await salvarRascunhoPainel(configuracao);
+      await responder(interaction, 'Configuração do autor salva!');
+      return true;
+    }
+
+    if (id === 'painel_editor:rodape') {
+      const aparencia = configuracao.aparencia;
+
+      const modal = new ModalBuilder()
+        .setCustomId('painel_editor:salvar_rodape')
+        .setTitle('Configurar rodapé');
+
+      modal.addComponents(
+        campo('texto', 'Texto do rodapé', aparencia.rodape?.texto || '', TextInputStyle.Short, 2048),
+        campo('icone', 'URL do ícone (opcional)', aparencia.rodape?.icone || '', TextInputStyle.Short, 1000)
+      );
+
+      await interaction.showModal(modal);
+      return true;
+    }
+
+    if (id === 'painel_editor:salvar_rodape') {
+      const texto = obterTexto(interaction, 'texto');
+      const icone = obterTexto(interaction, 'icone');
+
+      if (!validarUrl(icone)) {
+        await responder(interaction, 'A URL do ícone precisa ser válida.');
+        return true;
+      }
+
+      configuracao.aparencia.rodape = {
+        ativo: Boolean(texto),
+        texto,
+        icone: icone || null
+      };
+
+      await salvarRascunhoPainel(configuracao);
+      await responder(interaction, 'Configuração do rodapé salva!');
+      return true;
+    }
