@@ -9,7 +9,6 @@ import {
 } from './configuracao.js';
 
 import {
-  buscarTicketPorId,
   registrarHistorico
 } from './operacoes.js';
 
@@ -46,6 +45,10 @@ export async function processarCallTicket(interaction) {
     ephemeral: true
   });
 
+  let conexao;
+  let canalCriado = null;
+  let transacaoIniciada = false;
+
   try {
     const guild = interaction.guild;
 
@@ -64,23 +67,26 @@ export async function processarCallTicket(interaction) {
       return true;
     }
 
-    const ticket = await buscarTicketPorId(partes[2]);
+    const ehSolicitanteInicial = await banco.query(
+      `SELECT solicitante_id
+       FROM devil_tickets
+       WHERE id = $1
+         AND guild_id = $2`,
+      [partes[2], guild.id]
+    );
 
-    if (
-      !ticket ||
-      ticket.guild_id !== guild.id ||
-      ticket.thread_id !== interaction.channelId ||
-      ticket.status !== 'aberto'
-    ) {
+    const ticketInicial = ehSolicitanteInicial.rows[0];
+
+    if (!ticketInicial) {
       await interaction.editReply(
-        'Este ticket não existe ou já foi encerrado.'
+        'Este ticket não existe.'
       );
 
       return true;
     }
 
     const ehSolicitante =
-      interaction.user.id === ticket.solicitante_id;
+      interaction.user.id === ticketInicial.solicitante_id;
 
     const ehProprietaria =
       interaction.user.id === process.env.OWNER_ID;
@@ -93,8 +99,10 @@ export async function processarCallTicket(interaction) {
       return true;
     }
 
+    const permissaoBot = guild.members.me?.permissions;
+
     if (
-      !guild.members.me.permissions.has(
+      !permissaoBot?.has(
         PermissionFlagsBits.ManageChannels
       )
     ) {
@@ -105,36 +113,110 @@ export async function processarCallTicket(interaction) {
       return true;
     }
 
+    conexao = await banco.connect();
+
+    await conexao.query('BEGIN');
+    transacaoIniciada = true;
+
+    // Bloqueia o registro para impedir duas criações simultâneas.
+
+    const resultadoTicket = await conexao.query(
+      `SELECT *
+       FROM devil_tickets
+       WHERE id = $1
+         AND guild_id = $2
+       FOR UPDATE`,
+      [partes[2], guild.id]
+    );
+
+    const ticket = resultadoTicket.rows[0];
+
+    if (!ticket || ticket.status !== 'aberto') {
+      await conexao.query('ROLLBACK');
+      transacaoIniciada = false;
+
+      await interaction.editReply(
+        'Este ticket não existe ou já foi encerrado.'
+      );
+
+      return true;
+    }
+
+    let canalExistente = null;
+
+    if (ticket.canal_voz_id) {
+      canalExistente = await guild.channels.fetch(
+        ticket.canal_voz_id
+      ).catch(() => null);
+    }
+
+    if (canalExistente) {
+      await conexao.query('COMMIT');
+      transacaoIniciada = false;
+
+      await interaction.editReply(
+        `A call deste atendimento já existe: <#${canalExistente.id}>`
+      );
+
+      return true;
+    }
+
+    // Remove referência antiga caso a call tenha sido apagada.
+
+    if (ticket.canal_voz_id) {
+      await conexao.query(
+        `UPDATE devil_tickets
+         SET canal_voz_id = NULL,
+             atualizado_em = NOW()
+         WHERE id = $1`,
+        [ticket.id]
+      );
+
+      ticket.canal_voz_id = null;
+    }
+
+    // Cria somente uma call enquanto o registro está bloqueado.
+
     const resultado = await criarCallTicket({
       guild,
       ticket,
       configuracao
     });
 
-    if (resultado.criado) {
-      await banco.query(
-        `UPDATE devil_tickets
-         SET canal_voz_id = $2,
-             atualizado_em = NOW()
-         WHERE id = $1`,
-        [ticket.id, resultado.canal.id]
-      );
+    canalCriado = resultado.criado
+      ? resultado.canal
+      : null;
 
-      await registrarHistorico(
-        ticket.id,
-        guild.id,
-        interaction.user.id,
-        'call_criada',
-        { canalId: resultado.canal.id }
+    await conexao.query(
+      `UPDATE devil_tickets
+       SET canal_voz_id = $2,
+           atualizado_em = NOW()
+       WHERE id = $1`,
+      [ticket.id, resultado.canal.id]
+    );
+
+    if (resultado.criado) {
+      await conexao.query(
+        `INSERT INTO devil_ticket_historico
+          (ticket_id, guild_id, autor_id, acao, detalhes)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          ticket.id,
+          guild.id,
+          interaction.user.id,
+          'call_criada',
+          JSON.stringify({
+            canalId: resultado.canal.id
+          })
+        ]
       );
     }
 
+    await conexao.query('COMMIT');
+    transacaoIniciada = false;
+
     const cargosSuporteIds = obterCargosSuporteIds(
       configuracao
-    );
-
-    const mencoesSuporte = cargosSuporteIds.map(
-      cargoId => `<@&${cargoId}>`
     );
 
     const mensagem = resultado.criado
@@ -142,7 +224,9 @@ export async function processarCallTicket(interaction) {
           '🔊 **Call criada!**',
           `<#${resultado.canal.id}>`,
           `<@${ticket.solicitante_id}>`,
-          ...mencoesSuporte,
+          ...cargosSuporteIds.map(
+            cargoId => `<@&${cargoId}>`
+          ),
           'A sala está disponível para o atendimento.'
         ].join('\n')
       : `🔊 A call deste atendimento já existe: <#${resultado.canal.id}>`;
@@ -170,10 +254,33 @@ export async function processarCallTicket(interaction) {
   } catch (erro) {
     console.error('Erro ao criar call do ticket:', erro);
 
+    if (transacaoIniciada && conexao) {
+      await conexao.query('ROLLBACK').catch(() => {});
+      transacaoIniciada = false;
+    }
+
+    // Se o banco falhar depois da criação, remove a sala órfã.
+
+    if (canalCriado) {
+      await canalCriado.delete(
+        'Limpeza de call criada sem registro confirmado no banco'
+      ).catch(erroLimpeza => {
+        console.error(
+          'Não foi possível remover a call órfã:',
+          erroLimpeza
+        );
+      });
+    }
+
     await interaction.editReply(
-      'Não foi possível criar a call. Verifique as permissões e tente novamente.'
+      'Não foi possível criar a call. Nenhuma criação foi confirmada; tente novamente.'
     ).catch(() => {});
 
     return true;
+
+  } finally {
+    if (conexao) {
+      conexao.release();
+    }
   }
 }
