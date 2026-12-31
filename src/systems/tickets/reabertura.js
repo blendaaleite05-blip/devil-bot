@@ -2,7 +2,8 @@
 import { banco } from '../../database/conexao.js';
 
 import {
-  obterConfiguracaoTickets
+  obterConfiguracaoTickets,
+  membroTemCargoSuporte
 } from './configuracao.js';
 
 import {
@@ -30,6 +31,7 @@ export async function processarReaberturaTicket(interaction) {
       content: 'Essa ação só funciona dentro do servidor.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -47,6 +49,7 @@ export async function processarReaberturaTicket(interaction) {
       content: 'A reabertura de tickets está desativada.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -57,15 +60,17 @@ export async function processarReaberturaTicket(interaction) {
   const ehProprietaria =
     interaction.user.id === process.env.OWNER_ID;
 
-  const ehSuporte =
-    configuracao.suporte.cargoId &&
-    membro.roles.cache.has(configuracao.suporte.cargoId);
+  const ehSuporte = membroTemCargoSuporte(
+    membro,
+    configuracao
+  );
 
   if (!ehProprietaria && !ehSuporte) {
     await interaction.reply({
       content: 'Somente a equipe de suporte pode reabrir atendimentos.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -81,6 +86,7 @@ export async function processarReaberturaTicket(interaction) {
       content: 'Não encontrei um ticket encerrado válido para reabrir.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -180,7 +186,7 @@ export async function processarReaberturaTicket(interaction) {
         '🔓 **Atendimento reaberto!**',
         `**Ticket:** #${String(ticket.numero).padStart(3, '0')}`,
         `**Reaberto por:** <@${interaction.user.id}>`,
-        `O atendimento continuará neste mesmo tópico.`
+        'O atendimento continuará neste mesmo tópico.'
       ].join('\n'),
       allowedMentions: {
         users: [interaction.user.id]
