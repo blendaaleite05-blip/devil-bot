@@ -5,6 +5,7 @@ import {
 } from 'discord.js';
 
 import { config } from './config/ambiente.js';
+
 import {
   banco,
   testarConexao
@@ -17,6 +18,10 @@ import { carregarEventos } from './eventos/index.js';
 import {
   prepararVerificacao
 } from './systems/verification/banco.js';
+
+import {
+  prepararBancoTickets
+} from './systems/tickets/banco.js';
 
 import {
   verificarSolicitacoesExpiradas
@@ -37,7 +42,10 @@ async function executarExpiracao() {
   try {
     const resultado = await verificarSolicitacoesExpiradas(client);
 
-    if (resultado.expiradas > 0 || resultado.canaisRemovidos > 0) {
+    if (
+      resultado.expiradas > 0 ||
+      resultado.canaisRemovidos > 0
+    ) {
       console.log(
         `Expiração: ${resultado.expiradas} solicitação(ões) expirada(s); ${resultado.canaisRemovidos} canal(is) removido(s).`
       );
@@ -70,6 +78,7 @@ async function iniciarBot() {
 
     await criarTabelas();
     await prepararVerificacao();
+    await prepararBancoTickets();
 
     await carregarComandos();
     await carregarEventos(client);
