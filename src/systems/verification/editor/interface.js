@@ -1,4 +1,3 @@
-
 import {
   EmbedBuilder,
   ActionRowBuilder,
@@ -13,11 +12,13 @@ export function criarInterfaceVerificacao(configuracao) {
     .setDescription(
       'Personalize o painel de entrada do servidor pelos controles abaixo.\n\n' +
       '**Aparência**\n' +
-      'Título, descrição, cor, autor, imagens e rodapé.\n\n' +
+      'Título, descrição, cor, autor e imagens.\n\n' +
       '**Organização**\n' +
       'Separadores, textos e estrutura.\n\n' +
       '**Botões e recursos**\n' +
       'Personalização dos botões e ativação dos métodos de entrada.\n\n' +
+      '**Cargo de verificado**\n' +
+      'Escolha o cargo que será entregue aos membros aprovados.\n\n' +
       '**Publicação**\n' +
       'Pré-visualização, publicação e atualização de painéis existentes.'
     )
@@ -100,8 +101,15 @@ export function criarInterfaceVerificacao(configuracao) {
       .setStyle(ButtonStyle.Success)
   );
 
+  const linha3 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('verificacao_editor:cargo')
+      .setLabel('Configurar cargo de verificado')
+      .setStyle(ButtonStyle.Primary)
+  );
+
   return {
     embeds: [embed],
-    components: [linha1, linha2]
+    components: [linha1, linha2, linha3]
   };
 }
