@@ -101,7 +101,15 @@ export async function publicarComentarioTellonym({
     }
   });
 
-  const quantidadeAtualizada = publicacao.quantidade_comentarios + 1;
+  // Busca a contagem real depois de registrar o comentário.
+  const publicacaoAtualizada = await obterTellonym(publicacaoId);
+
+  if (!publicacaoAtualizada) {
+    throw new Error('Não foi possível atualizar a contagem de comentários.');
+  }
+
+  const quantidadeAtualizada =
+    publicacaoAtualizada.quantidade_comentarios;
 
   await mensagem.edit({
     components: construirBotoesPublicacao({
