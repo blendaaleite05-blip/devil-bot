@@ -136,7 +136,8 @@ export async function processarAberturaTicket(interaction) {
       canalPaiId: canalPai.id,
       numero: ticket.numero,
       nomeSolicitante: membro.user.username,
-      solicitanteId: interaction.user.id
+      solicitanteId: interaction.user.id,
+      cargoSuporteId: cargoSuporte.id
     });
 
     await registrarThreadTicket(
@@ -160,7 +161,6 @@ export async function processarAberturaTicket(interaction) {
   } catch (erro) {
     console.error('Erro ao abrir ticket:', erro);
 
-    // Trata uma tentativa simultânea bloqueada pelo PostgreSQL.
     if (erro.code === '23505') {
       const existente = await buscarTicketAbertoDaPessoa(
         interaction.guild.id,
