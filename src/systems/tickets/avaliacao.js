@@ -41,13 +41,19 @@ function criarBotaoRecuperacao(ticketId) {
   );
 }
 
+function criarIdentificadorPublicacao(ticketId) {
+  return `devil-ticket-avaliacao-${ticketId}`;
+}
+
 async function obterTicketDaAvaliacao(ticketId, usuarioId, client) {
   const ticket = await buscarTicketPorId(ticketId);
 
   if (!ticket) throw new Error('Este ticket não foi encontrado.');
+
   if (ticket.solicitante_id !== usuarioId) {
     throw new Error('Esta avaliação não pertence a você.');
   }
+
   if (ticket.status !== 'fechado') {
     throw new Error('Este atendimento ainda não foi encerrado.');
   }
@@ -165,21 +171,16 @@ async function concluirAvaliacao({
   comentario = null
 }) {
   const configuracao = await obterConfiguracaoTickets(guild.id);
+
   const comentarioObrigatorio =
     configuracao.avaliacao.comentarioAtivo &&
     configuracao.avaliacao.comentarioObrigatorio === true;
 
   if (comentarioObrigatorio && !comentario?.trim()) {
-    const resposta = {
+    await interaction.reply({
       content: 'É necessário escrever um comentário para concluir sua avaliação.',
       ephemeral: true
-    };
-
-    if (interaction.isModalSubmit()) {
-      await interaction.reply(resposta).catch(() => {});
-    } else {
-      await interaction.reply(resposta).catch(() => {});
-    }
+    }).catch(() => {});
 
     return;
   }
@@ -232,6 +233,7 @@ async function concluirAvaliacao({
     );
 
     avaliacao = inserida.rows[0];
+
     await conexao.query('COMMIT');
 
   } catch (erro) {
@@ -243,6 +245,7 @@ async function concluirAvaliacao({
         ticket,
         guild
       });
+
       return;
     }
 
@@ -251,24 +254,11 @@ async function concluirAvaliacao({
     conexao.release();
   }
 
-  let mensagemPublicadaId = null;
+  let mensagemPublicada = false;
 
   try {
-    const mensagem = await publicarAvaliacao({
-      guild,
-      ticket,
-      nota,
-      comentario
-    });
-
-    mensagemPublicadaId = mensagem.id;
-
-    await banco.query(
-      `UPDATE devil_ticket_avaliacoes
-       SET mensagem_publicada_id = $2
-       WHERE id = $1`,
-      [avaliacao.id, mensagem.id]
-    );
+    await recuperarPublicacaoAvaliacao({ ticket, guild });
+    mensagemPublicada = true;
 
   } catch (erro) {
     console.error('[TICKETS] Erro ao publicar avaliação:', erro);
@@ -279,10 +269,10 @@ async function concluirAvaliacao({
     'Obrigada por avaliar nosso atendimento!';
 
   const resposta = {
-    content: mensagemPublicadaId
+    content: mensagemPublicada
       ? `**${agradecimento}**\n\nSua avaliação foi registrada e publicada com sucesso.`
       : `**${agradecimento}**\n\nSua nota foi registrada, mas não foi possível publicar no canal de avaliações. Use o botão abaixo para tentar publicar sua avaliação.`,
-    components: mensagemPublicadaId
+    components: mensagemPublicada
       ? []
       : [criarBotaoRecuperacao(ticket.id)]
   };
@@ -366,6 +356,7 @@ export async function processarAvaliacaoTicket(interaction) {
       content: 'Essa avaliação não é válida.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -390,6 +381,7 @@ export async function processarAvaliacaoTicket(interaction) {
           content: 'Nenhuma avaliação registrada foi encontrada para recuperar.',
           components: []
         });
+
         return true;
       }
 
@@ -398,6 +390,7 @@ export async function processarAvaliacaoTicket(interaction) {
           content: 'Sua avaliação já foi publicada no canal de avaliações. Obrigada!',
           components: []
         });
+
         return true;
       }
 
@@ -410,6 +403,7 @@ export async function processarAvaliacaoTicket(interaction) {
           content: 'Sua avaliação foi publicada com sucesso no canal de avaliações. Obrigada!',
           components: []
         });
+
       } catch (erro) {
         console.error('[TICKETS] Falha ao recuperar publicação:', erro);
 
@@ -429,6 +423,7 @@ export async function processarAvaliacaoTicket(interaction) {
         content: 'Essa nota não é válida.',
         ephemeral: true
       });
+
       return true;
     }
 
@@ -448,6 +443,7 @@ export async function processarAvaliacaoTicket(interaction) {
         ticket,
         guild
       });
+
       return true;
     }
 
@@ -500,6 +496,7 @@ export async function processarAvaliacaoTicket(interaction) {
           content: 'Os comentários estão desativados.',
           ephemeral: true
         });
+
         return true;
       }
 
@@ -534,6 +531,7 @@ export async function processarAvaliacaoTicket(interaction) {
           content: 'É necessário deixar um comentário para concluir sua avaliação.',
           ephemeral: true
         });
+
         return true;
       }
 
@@ -543,6 +541,7 @@ export async function processarAvaliacaoTicket(interaction) {
         guild,
         nota
       });
+
       return true;
     }
 
@@ -591,6 +590,7 @@ export async function processarComentarioAvaliacao(interaction) {
       content: 'Essa avaliação não é válida.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -608,6 +608,7 @@ export async function processarComentarioAvaliacao(interaction) {
         content: 'Os comentários estão desativados.',
         ephemeral: true
       });
+
       return true;
     }
 
@@ -623,6 +624,7 @@ export async function processarComentarioAvaliacao(interaction) {
         content: 'Escreva um comentário antes de concluir.',
         ephemeral: true
       });
+
       return true;
     }
 
@@ -667,6 +669,24 @@ export async function publicarAvaliacao({
     throw new Error('O canal de avaliações não é válido.');
   }
 
+  const identificador = criarIdentificadorPublicacao(ticket.id);
+
+  // Procura uma publicação anterior antes de enviar outra.
+  // Isso evita duplicidade caso o Discord tenha recebido a mensagem,
+  // mas o banco não tenha conseguido salvar o ID dela.
+  const mensagensRecentes = await canal.messages.fetch({
+    limit: 100
+  });
+
+  const mensagemExistente = mensagensRecentes.find(mensagem =>
+    mensagem.author.id === guild.client.user.id &&
+    mensagem.content.includes(identificador)
+  );
+
+  if (mensagemExistente) {
+    return mensagemExistente;
+  }
+
   const responsavel = ticket.responsavel_id
     ? `<@${ticket.responsavel_id}>`
     : 'Sem responsável';
@@ -686,6 +706,8 @@ export async function publicarAvaliacao({
   if (comentario) {
     linhas.push('', '**Comentário:**', comentario);
   }
+
+  linhas.push('', `||${identificador}||`);
 
   return canal.send({
     content: linhas.join('\n'),
