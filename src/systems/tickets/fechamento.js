@@ -1,4 +1,3 @@
-
 import {
   ModalBuilder,
   TextInputBuilder,
@@ -184,8 +183,7 @@ export async function processarFechamentoTicket(interaction) {
       return true;
     }
 
-    // Cada etapa abaixo é independente.
-    // Uma falha não impede as próximas tentativas.
+    // Aviso de encerramento.
 
     let avisoEnviado = false;
     let erroAviso = false;
@@ -209,6 +207,39 @@ export async function processarFechamentoTicket(interaction) {
       );
     }
 
+    // Exclusão da call temporária.
+
+    let callExcluida = false;
+    let erroCall = false;
+
+    if (ticket.canal_voz_id) {
+      try {
+        const canalVoz = await interaction.guild.channels.fetch(
+          ticket.canal_voz_id
+        ).catch(() => null);
+
+        if (canalVoz) {
+          await canalVoz.delete(
+            `Call removida pelo encerramento do ticket ${ticket.numero}`
+          );
+
+          callExcluida = true;
+        } else {
+          // A call já não existe. Não há nada para excluir.
+          callExcluida = true;
+        }
+      } catch (erro) {
+        erroCall = true;
+
+        console.error(
+          'Não foi possível excluir a call do ticket:',
+          erro
+        );
+      }
+    }
+
+    // Arquivamento do ticket.
+
     let ticketArquivado = false;
     let erroArquivamento = false;
 
@@ -223,6 +254,8 @@ export async function processarFechamentoTicket(interaction) {
         erro
       );
     }
+
+    // Envio da avaliação.
 
     let avaliacaoEnviada = false;
     let erroAvaliacao = false;
@@ -241,6 +274,8 @@ export async function processarFechamentoTicket(interaction) {
       );
     }
 
+    // Resumo do fechamento.
+
     const numero = String(ticket.numero).padStart(3, '0');
 
     let mensagemFinal = '';
@@ -257,6 +292,14 @@ export async function processarFechamentoTicket(interaction) {
       mensagemFinal += '\nO aviso de encerramento foi enviado.';
     } else if (erroAviso) {
       mensagemFinal += '\nNão foi possível enviar o aviso dentro do ticket.';
+    }
+
+    if (ticket.canal_voz_id) {
+      if (callExcluida) {
+        mensagemFinal += '\nA call temporária foi removida.';
+      } else if (erroCall) {
+        mensagemFinal += '\nNão foi possível remover a call temporária.';
+      }
     }
 
     if (avaliacaoEnviada) {
