@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -13,6 +12,10 @@ import {
   TextDisplayBuilder
 } from 'discord.js';
 
+function textoSeguro(valor) {
+  return typeof valor === 'string' ? valor : '';
+}
+
 function urlValida(url) {
   if (typeof url !== 'string' || !url.trim()) return false;
 
@@ -25,37 +28,50 @@ function urlValida(url) {
 }
 
 function obterCor(cor) {
-  if (typeof cor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(cor)) {
-    return 0x8B1E3F;
+  if (typeof cor === 'number' && Number.isInteger(cor)) {
+    return cor;
   }
 
-  return Number.parseInt(cor.slice(1), 16);
+  if (
+    typeof cor === 'string' &&
+    /^#[0-9a-fA-F]{6}$/.test(cor)
+  ) {
+    return Number.parseInt(cor.slice(1), 16);
+  }
+
+  return 0x8B1E3F;
 }
 
-function textoSeguro(valor) {
-  return typeof valor === 'string' ? valor : '';
+function elementosAtivos(configuracao) {
+  return (configuracao.elementos || []).filter(
+    elemento => elemento && elemento.ativo !== false
+  );
 }
 
 function criarBotao(elemento) {
-  const url = textoSeguro(elemento.url);
-
-  if (!urlValida(url)) return null;
+  if (!urlValida(elemento.url)) return null;
 
   const botao = new ButtonBuilder()
-    .setLabel(textoSeguro(elemento.texto).slice(0, 80) || 'Abrir')
+    .setLabel(
+      textoSeguro(elemento.texto).slice(0, 80) || 'Abrir'
+    )
     .setStyle(ButtonStyle.Link)
-    .setURL(url);
+    .setURL(elemento.url);
 
   if (elemento.emoji) {
-    botao.setEmoji(elemento.emoji);
+    try {
+      botao.setEmoji(elemento.emoji);
+    } catch {
+      // Um emoji inválido não impede a publicação do painel.
+    }
   }
 
   return botao;
 }
 
-function criarBotoes(elementos) {
+function criarLinhasBotoes(elementos) {
   const botoes = elementos
-    .filter(elemento => elemento.ativo !== false && elemento.tipo === 'botao')
+    .filter(elemento => elemento.tipo === 'botao')
     .map(criarBotao)
     .filter(Boolean)
     .slice(0, 25);
@@ -73,110 +89,173 @@ function criarBotoes(elementos) {
   return linhas;
 }
 
-function obterImagens(configuracao) {
-  const imagens = [];
+function criarGaleria(urls) {
+  const validas = [...new Set(urls.filter(urlValida))].slice(0, 10);
 
-  if (urlValida(configuracao.aparencia.banner)) {
-    imagens.push(configuracao.aparencia.banner);
-  }
+  if (!validas.length) return null;
 
-  for (const elemento of configuracao.elementos) {
-    if (
-      elemento.ativo !== false &&
-      elemento.tipo === 'imagem' &&
-      urlValida(elemento.url)
-    ) {
-      imagens.push(elemento.url);
-    }
-
-    if (
-      elemento.ativo !== false &&
-      elemento.tipo === 'galeria' &&
-      Array.isArray(elemento.imagens)
-    ) {
-      for (const url of elemento.imagens) {
-        if (urlValida(url)) imagens.push(url);
-      }
-    }
-  }
-
-  return [...new Set(imagens)].slice(0, 10);
+  return new MediaGalleryBuilder().addItems(
+    ...validas.map(url =>
+      new MediaGalleryItemBuilder().setURL(url)
+    )
+  );
 }
 
-function criarTextoElementos(elementos) {
-  return elementos
-    .filter(elemento => elemento.ativo !== false && elemento.tipo === 'texto')
-    .map(elemento => textoSeguro(elemento.conteudo))
-    .filter(Boolean);
+function criarSeparador(tamanho = 'grande') {
+  return new SeparatorBuilder()
+    .setDivider(true)
+    .setSpacing(
+      tamanho === 'pequeno'
+        ? SeparatorSpacingSize.Small
+        : SeparatorSpacingSize.Large
+    );
+}
+
+function adicionarSeparadorAutomatico(container, configuracao) {
+  const organizacao = configuracao.organizacao || {};
+
+  if (organizacao.separadorGrande) {
+    container.addSeparatorComponents(
+      criarSeparador('grande')
+    );
+    return;
+  }
+
+  if (organizacao.separadorPequeno) {
+    container.addSeparatorComponents(
+      criarSeparador('pequeno')
+    );
+  }
+}
+
+function adicionarTexto(container, conteudo) {
+  const texto = textoSeguro(conteudo).trim();
+
+  if (!texto) return;
+
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(texto)
+  );
 }
 
 function criarContainer(configuracao) {
-  const container = new ContainerBuilder()
-    .setAccentColor(obterCor(configuracao.aparencia.cor));
-
   const aparencia = configuracao.aparencia;
+  const elementos = elementosAtivos(configuracao);
+
+  const container = new ContainerBuilder()
+    .setAccentColor(obterCor(aparencia.cor));
+
+  let possuiConteudo = false;
+
+  function prepararBloco() {
+    if (possuiConteudo) {
+      adicionarSeparadorAutomatico(container, configuracao);
+    }
+
+    possuiConteudo = true;
+  }
+
+  if (aparencia.autor?.ativo && aparencia.autor.nome) {
+    prepararBloco();
+
+    const nome = textoSeguro(aparencia.autor.nome);
+
+    adicionarTexto(
+      container,
+      `-# ${nome}`
+    );
+  }
 
   if (aparencia.titulo) {
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `# ${textoSeguro(aparencia.titulo)}`
-      )
+    prepararBloco();
+
+    adicionarTexto(
+      container,
+      `# ${textoSeguro(aparencia.titulo)}`
     );
   }
 
   if (aparencia.descricao) {
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        textoSeguro(aparencia.descricao)
-      )
+    prepararBloco();
+
+    adicionarTexto(
+      container,
+      textoSeguro(aparencia.descricao)
     );
   }
 
-  for (const elemento of configuracao.elementos) {
-    if (elemento.ativo === false) continue;
+  if (urlValida(aparencia.thumbnail)) {
+    prepararBloco();
 
+    const galeria = criarGaleria([aparencia.thumbnail]);
+
+    if (galeria) {
+      container.addMediaGalleryComponents(galeria);
+    }
+  }
+
+  if (urlValida(aparencia.banner)) {
+    prepararBloco();
+
+    const galeria = criarGaleria([aparencia.banner]);
+
+    if (galeria) {
+      container.addMediaGalleryComponents(galeria);
+    }
+  }
+
+  for (const elemento of elementos) {
     if (elemento.tipo === 'texto' && elemento.conteudo) {
-      container.addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          textoSeguro(elemento.conteudo)
-        )
-      );
+      prepararBloco();
+      adicionarTexto(container, elemento.conteudo);
+      continue;
+    }
+
+    if (elemento.tipo === 'imagem' && urlValida(elemento.url)) {
+      prepararBloco();
+
+      const galeria = criarGaleria([elemento.url]);
+
+      if (galeria) {
+        container.addMediaGalleryComponents(galeria);
+      }
+
+      continue;
+    }
+
+    if (elemento.tipo === 'galeria') {
+      const galeria = criarGaleria(elemento.imagens || []);
+
+      if (galeria) {
+        prepararBloco();
+        container.addMediaGalleryComponents(galeria);
+      }
+
+      continue;
     }
 
     if (elemento.tipo === 'separador') {
       container.addSeparatorComponents(
-        new SeparatorBuilder()
-          .setDivider(true)
-          .setSpacing(
-            elemento.tamanho === 'pequeno'
-              ? SeparatorSpacingSize.Small
-              : SeparatorSpacingSize.Large
-          )
+        criarSeparador(elemento.tamanho)
       );
+
+      possuiConteudo = true;
     }
   }
 
-  const imagens = obterImagens(configuracao);
+  const linhas = criarLinhasBotoes(elementos);
 
-  if (imagens.length) {
-    const galeria = new MediaGalleryBuilder().addItems(
-      ...imagens.map(url =>
-        new MediaGalleryItemBuilder().setURL(url)
-      )
-    );
-
-    container.addMediaGalleryComponents(galeria);
-  }
-
-  for (const linha of criarBotoes(configuracao.elementos)) {
+  for (const linha of linhas) {
+    prepararBloco();
     container.addActionRowComponents(linha);
   }
 
   if (aparencia.rodape?.ativo && aparencia.rodape.texto) {
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `-# ${textoSeguro(aparencia.rodape.texto)}`
-      )
+    prepararBloco();
+
+    adicionarTexto(
+      container,
+      `-# ${textoSeguro(aparencia.rodape.texto)}`
     );
   }
 
@@ -185,21 +264,15 @@ function criarContainer(configuracao) {
 
 function criarEmbed(configuracao) {
   const aparencia = configuracao.aparencia;
+  const elementos = elementosAtivos(configuracao);
 
   const embed = new EmbedBuilder()
     .setColor(obterCor(aparencia.cor));
 
   if (aparencia.titulo) {
-    embed.setTitle(textoSeguro(aparencia.titulo).slice(0, 256));
-  }
-
-  const textos = [
-    textoSeguro(aparencia.descricao),
-    ...criarTextoElementos(configuracao.elementos)
-  ].filter(Boolean);
-
-  if (textos.length) {
-    embed.setDescription(textos.join('\n\n').slice(0, 4096));
+    embed.setTitle(
+      textoSeguro(aparencia.titulo).slice(0, 256)
+    );
   }
 
   if (aparencia.autor?.ativo && aparencia.autor.nome) {
@@ -214,6 +287,79 @@ function criarEmbed(configuracao) {
     embed.setAuthor(autor);
   }
 
+  const partes = [];
+
+  if (aparencia.descricao) {
+    partes.push(textoSeguro(aparencia.descricao));
+  }
+
+  for (const elemento of elementos) {
+    if (elemento.tipo === 'texto' && elemento.conteudo) {
+      partes.push(textoSeguro(elemento.conteudo));
+    }
+
+    if (elemento.tipo === 'separador') {
+      partes.push(
+        elemento.tamanho === 'pequeno'
+          ? '· · ·'
+          : '━━━━━━━━━━━━━━━━━━━━'
+      );
+    }
+
+    if (elemento.tipo === 'imagem' && urlValida(elemento.url)) {
+      partes.push(elemento.url);
+    }
+
+    if (elemento.tipo === 'galeria' && Array.isArray(elemento.imagens)) {
+      for (const url of elemento.imagens) {
+        if (urlValida(url)) {
+          partes.push(url);
+        }
+      }
+    }
+  }
+
+  let descricao = partes.join('\n\n');
+
+  if (aparencia.banner && urlValida(aparencia.banner)) {
+    descricao = descricao
+      ? `${descricao}\n\n${aparencia.banner}`
+      : aparencia.banner;
+  }
+
+  if (descricao) {
+    embed.setDescription(descricao.slice(0, 4096));
+  }
+
+  if (urlValida(aparencia.thumbnail)) {
+    embed.setThumbnail(aparencia.thumbnail);
+  }
+
+  if (urlValida(aparencia.banner)) {
+    embed.setImage(aparencia.banner);
+  } else {
+    const primeiraImagem = elementos.find(
+      elemento =>
+        elemento.tipo === 'imagem' &&
+        urlValida(elemento.url)
+    );
+
+    if (primeiraImagem) {
+      embed.setImage(primeiraImagem.url);
+    } else {
+      const primeiraGaleria = elementos.find(
+        elemento =>
+          elemento.tipo === 'galeria' &&
+          Array.isArray(elemento.imagens) &&
+          elemento.imagens.some(urlValida)
+      );
+
+      const imagem = primeiraGaleria?.imagens.find(urlValida);
+
+      if (imagem) embed.setImage(imagem);
+    }
+  }
+
   if (aparencia.rodape?.ativo && aparencia.rodape.texto) {
     const rodape = {
       text: textoSeguro(aparencia.rodape.texto).slice(0, 2048)
@@ -226,16 +372,6 @@ function criarEmbed(configuracao) {
     embed.setFooter(rodape);
   }
 
-  if (urlValida(aparencia.thumbnail)) {
-    embed.setThumbnail(aparencia.thumbnail);
-  }
-
-  const imagens = obterImagens(configuracao);
-
-  if (imagens.length) {
-    embed.setImage(imagens[0]);
-  }
-
   return embed;
 }
 
@@ -244,10 +380,18 @@ export function renderizarPainel(configuracao) {
     throw new Error('Configuração do painel inválida.');
   }
 
+  if (!Array.isArray(configuracao.elementos)) {
+    configuracao.elementos = [];
+  }
+
   if (configuracao.formato === 'embed') {
+    const componentes = criarLinhasBotoes(
+      elementosAtivos(configuracao)
+    );
+
     return {
       embeds: [criarEmbed(configuracao)],
-      components: criarBotoes(configuracao.elementos)
+      components: componentes
     };
   }
 
