@@ -40,12 +40,14 @@ export async function processarResposta(interaction) {
   let cargoAdicionado = false;
   let membroDiscord = null;
   let cargoId = null;
+  let guildId;
+  let discordId;
+  let bloqueioAdquirido = false;
 
   try {
     await interaction.deferUpdate();
 
     conexao = await banco.connect();
-    await conexao.query('BEGIN');
 
     const resultado = await conexao.query(
       `SELECT *
@@ -56,8 +58,6 @@ export async function processarResposta(interaction) {
     );
 
     if (resultado.rows.length === 0) {
-      await conexao.query('ROLLBACK');
-
       await responderAviso(
         interaction,
         'Essa solicitação não existe.'
@@ -68,9 +68,10 @@ export async function processarResposta(interaction) {
 
     const solicitacao = resultado.rows[0];
 
-    if (solicitacao.metodo !== 'indicacao') {
-      await conexao.query('ROLLBACK');
+    guildId = solicitacao.guild_id;
+    discordId = solicitacao.solicitante_id;
 
+    if (solicitacao.metodo !== 'indicacao') {
       await responderAviso(
         interaction,
         'Essa solicitação não pertence ao sistema de indicação.'
@@ -80,8 +81,6 @@ export async function processarResposta(interaction) {
     }
 
     if (solicitacao.indicador_id !== interaction.user.id) {
-      await conexao.query('ROLLBACK');
-
       await responderAviso(
         interaction,
         'Somente a pessoa responsável pela indicação pode responder.'
@@ -92,10 +91,8 @@ export async function processarResposta(interaction) {
 
     if (
       interaction.guildId &&
-      interaction.guildId !== solicitacao.guild_id
+      interaction.guildId !== guildId
     ) {
-      await conexao.query('ROLLBACK');
-
       await responderAviso(
         interaction,
         'Essa solicitação pertence a outro servidor.'
@@ -108,8 +105,6 @@ export async function processarResposta(interaction) {
       !interaction.guildId &&
       solicitacao.destino !== 'dm'
     ) {
-      await conexao.query('ROLLBACK');
-
       await responderAviso(
         interaction,
         'Essa solicitação não pode ser respondida por mensagem privada.'
@@ -123,8 +118,6 @@ export async function processarResposta(interaction) {
       solicitacao.destino === 'canal_privado' &&
       interaction.channelId !== solicitacao.canal_id
     ) {
-      await conexao.query('ROLLBACK');
-
       await responderAviso(
         interaction,
         'Essa solicitação precisa ser respondida no canal correto.'
@@ -134,8 +127,6 @@ export async function processarResposta(interaction) {
     }
 
     if (solicitacao.status !== 'pendente') {
-      await conexao.query('ROLLBACK');
-
       await responderAviso(
         interaction,
         'Essa solicitação já foi respondida ou encerrada.'
@@ -148,13 +139,15 @@ export async function processarResposta(interaction) {
       solicitacao.expira_em &&
       new Date(solicitacao.expira_em) <= new Date()
     ) {
+      await conexao.query('BEGIN');
+
       await conexao.query(
         `UPDATE verificacoes
          SET status = 'expirada',
              atualizado_em = NOW()
          WHERE id = $1
            AND guild_id = $2`,
-        [solicitacaoId, solicitacao.guild_id]
+        [solicitacaoId, guildId]
       );
 
       await conexao.query('COMMIT');
@@ -176,12 +169,22 @@ export async function processarResposta(interaction) {
     }
 
     if (acao === 'autorizar') {
-      const guild = await interaction.client.guilds.fetch(
-        solicitacao.guild_id
+      // Mesmo bloqueio utilizado na verificação por código.
+      await conexao.query(
+        `SELECT pg_advisory_lock(
+          hashtextextended($1, 0)
+        )`,
+        [`verificacao:${guildId}:${discordId}`]
       );
 
+      bloqueioAdquirido = true;
+
+      await conexao.query('BEGIN');
+
+      const guild = await interaction.client.guilds.fetch(guildId);
+
       const configuracaoCargo = await obterConfiguracao(
-        solicitacao.guild_id,
+        guildId,
         'cargo_verificado'
       );
 
@@ -221,9 +224,7 @@ export async function processarResposta(interaction) {
         );
       }
 
-      membroDiscord = await guild.members.fetch(
-        solicitacao.solicitante_id
-      );
+      membroDiscord = await guild.members.fetch(discordId);
 
       if (!membroDiscord.roles.cache.has(cargoId)) {
         await membroDiscord.roles.add(
@@ -243,8 +244,10 @@ export async function processarResposta(interaction) {
         VALUES ($1, $2, TRUE)
         ON CONFLICT (guild_id, discord_id)
         DO UPDATE SET verificado = TRUE`,
-        [solicitacao.solicitante_id, solicitacao.guild_id]
+        [discordId, guildId]
       );
+    } else {
+      await conexao.query('BEGIN');
     }
 
     const novoStatus = acao === 'autorizar'
@@ -263,7 +266,7 @@ export async function processarResposta(interaction) {
         novoStatus,
         interaction.user.id,
         solicitacaoId,
-        solicitacao.guild_id
+        guildId
       ]
     );
 
@@ -323,6 +326,17 @@ export async function processarResposta(interaction) {
     return true;
 
   } finally {
+    if (conexao && bloqueioAdquirido) {
+      await conexao.query(
+        `SELECT pg_advisory_unlock(
+          hashtextextended($1, 0)
+        )`,
+        [`verificacao:${guildId}:${discordId}`]
+      ).catch(erro => {
+        console.error('Erro ao liberar bloqueio da indicação:', erro);
+      });
+    }
+
     conexao?.release();
   }
 }
