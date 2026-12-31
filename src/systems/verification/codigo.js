@@ -287,3 +287,99 @@ export async function revogarCodigo(id) {
 
   return resultado.rowCount > 0;
 }
+
+export async function consultarBloqueioCodigo(guildId, discordId) {
+  const resultado = await banco.query(
+    `SELECT tentativas, inicio_janela, bloqueado_ate
+     FROM tentativas_codigo
+     WHERE guild_id = $1 AND discord_id = $2`,
+    [guildId, discordId]
+  );
+
+  if (resultado.rows.length === 0) {
+    return { bloqueado: false, tentativas: 0 };
+  }
+
+  const registro = resultado.rows[0];
+
+  if (
+    registro.bloqueado_ate &&
+    new Date(registro.bloqueado_ate) > new Date()
+  ) {
+    return {
+      bloqueado: true,
+      ate: registro.bloqueado_ate,
+      tentativas: Number(registro.tentativas)
+    };
+  }
+
+  if (
+    new Date(registro.inicio_janela).getTime() <=
+    Date.now() - 15 * 60 * 1000
+  ) {
+    await banco.query(
+      `UPDATE tentativas_codigo
+       SET tentativas = 0,
+           inicio_janela = NOW(),
+           bloqueado_ate = NULL,
+           atualizado_em = NOW()
+       WHERE guild_id = $1 AND discord_id = $2`,
+      [guildId, discordId]
+    );
+
+    return { bloqueado: false, tentativas: 0 };
+  }
+
+  return {
+    bloqueado: false,
+    tentativas: Number(registro.tentativas)
+  };
+}
+
+export async function registrarFalhaCodigo(guildId, discordId) {
+  const resultado = await banco.query(
+    `INSERT INTO tentativas_codigo (
+      guild_id,
+      discord_id,
+      tentativas,
+      inicio_janela
+    )
+    VALUES ($1, $2, 1, NOW())
+    ON CONFLICT (guild_id, discord_id)
+    DO UPDATE SET
+      tentativas = CASE
+        WHEN tentativas_codigo.inicio_janela <= NOW() - INTERVAL '15 minutes'
+        THEN 1
+        ELSE tentativas_codigo.tentativas + 1
+      END,
+      inicio_janela = CASE
+        WHEN tentativas_codigo.inicio_janela <= NOW() - INTERVAL '15 minutes'
+        THEN NOW()
+        ELSE tentativas_codigo.inicio_janela
+      END,
+      bloqueado_ate = CASE
+        WHEN tentativas_codigo.inicio_janela <= NOW() - INTERVAL '15 minutes'
+        THEN NULL
+        WHEN tentativas_codigo.tentativas + 1 >= 5
+        THEN NOW() + INTERVAL '15 minutes'
+        ELSE tentativas_codigo.bloqueado_ate
+      END,
+      atualizado_em = NOW()
+    RETURNING tentativas, bloqueado_ate`,
+    [guildId, discordId]
+  );
+
+  return {
+    tentativas: Number(resultado.rows[0].tentativas),
+    bloqueado: Boolean(resultado.rows[0].bloqueado_ate),
+    ate: resultado.rows[0].bloqueado_ate
+  };
+}
+
+export async function limparTentativasCodigo(guildId, discordId) {
+  await banco.query(
+    `DELETE FROM tentativas_codigo
+     WHERE guild_id = $1 AND discord_id = $2`,
+    [guildId, discordId]
+  );
+}
