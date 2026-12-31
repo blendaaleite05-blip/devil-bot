@@ -58,7 +58,8 @@ async function criarEmbedAdministracao(guild) {
       `Limite de caracteres: ${c.envio.limiteCaracteres}\n\n` +
       '**COMENTÁRIOS**\n' +
       `Sistema: ${c.comentarios.ativados ? '🟢 Ativado' : '🔴 Desativado'}\n` +
-      `Botão: ${c.comentarios.textoBotao}\n\n` +
+      `Botão comentar: ${c.comentarios.textoBotaoComentar}\n` +
+      `Botão ver: ${c.comentarios.textoBotaoVer}\n\n` +
       '**BARRINHA ORNAMENTAL**\n' +
       `Exibição: ${c.divisoria.ativada ? '🟢 Ativada' : '🔴 Desativada'}\n` +
       `Imagem: ${divisoria ? '🟢 Imagem salva' : '🔴 Nenhuma imagem enviada'}`
@@ -108,6 +109,14 @@ export async function criarPainelAdministracaoTellonym(guild) {
       .setStyle(ButtonStyle.Danger)
   );
 
+  const botoesComentarios = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('tellonym:admin:personalizar_botoes')
+      .setLabel('Personalizar botões e emojis')
+      .setEmoji('🩸')
+      .setStyle(ButtonStyle.Primary)
+  );
+
   const botoesBarrinha = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('tellonym:admin:enviar_barrinha')
@@ -127,6 +136,7 @@ export async function criarPainelAdministracaoTellonym(guild) {
       new ActionRowBuilder().addComponents(seletorPainel),
       new ActionRowBuilder().addComponents(seletorPublicacoes),
       botoes,
+      botoesComentarios,
       botoesBarrinha
     ]
   };
@@ -180,6 +190,55 @@ function criarModalEdicao(configuracao) {
       .setCustomId(item.id)
       .setLabel(item.nome)
       .setStyle(item.estilo)
+      .setMaxLength(item.limite)
+      .setRequired(true)
+      .setValue(String(item.valor || '').slice(0, item.limite));
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(campo)
+    );
+  }
+
+  return modal;
+}
+
+function criarModalBotoesComentarios(configuracao) {
+  const modal = new ModalBuilder()
+    .setCustomId('tellonym:admin:salvar_botoes_comentarios')
+    .setTitle('Personalizar botões');
+
+  const campos = [
+    {
+      id: 'texto_comentar',
+      nome: 'Texto do botão Comentar',
+      valor: configuracao.comentarios.textoBotaoComentar,
+      limite: 80
+    },
+    {
+      id: 'emoji_comentar',
+      nome: 'Emoji do botão Comentar',
+      valor: configuracao.comentarios.emojiBotaoComentar,
+      limite: 100
+    },
+    {
+      id: 'texto_ver',
+      nome: 'Texto do botão Ver comentários',
+      valor: configuracao.comentarios.textoBotaoVer,
+      limite: 60
+    },
+    {
+      id: 'emoji_ver',
+      nome: 'Emoji do botão Ver comentários',
+      valor: configuracao.comentarios.emojiBotaoVer,
+      limite: 100
+    }
+  ];
+
+  for (const item of campos) {
+    const campo = new TextInputBuilder()
+      .setCustomId(item.id)
+      .setLabel(item.nome)
+      .setStyle(TextInputStyle.Short)
       .setMaxLength(item.limite)
       .setRequired(true)
       .setValue(String(item.valor || '').slice(0, item.limite));
@@ -322,39 +381,84 @@ export async function processarAdministracaoTellonym(interaction) {
   }
 
   if (interaction.isModalSubmit()) {
-    if (id !== 'tellonym:admin:salvar_textos') {
-      return true;
-    }
+    if (id === 'tellonym:admin:salvar_textos') {
+      const cor = interaction.fields.getTextInputValue('cor').trim();
 
-    const cor = interaction.fields.getTextInputValue('cor').trim();
+      if (!/^#[0-9A-Fa-f]{6}$/.test(cor)) {
+        await interaction.reply({
+          content: 'A cor precisa estar no formato hexadecimal, por exemplo #8F1838.',
+          ephemeral: true
+        });
+        return true;
+      }
 
-    if (!/^#[0-9A-Fa-f]{6}$/.test(cor)) {
+      await atualizarConfiguracaoTellonym(
+        interaction.guild.id,
+        {
+          painel: {
+            titulo: interaction.fields.getTextInputValue('titulo'),
+            descricao: interaction.fields.getTextInputValue('descricao'),
+            textoBotao: interaction.fields.getTextInputValue('botao'),
+            cor
+          },
+          comentarios: {
+            textoBotao: interaction.fields.getTextInputValue('comentarios')
+          }
+        }
+      );
+
       await interaction.reply({
-        content: 'A cor precisa estar no formato hexadecimal, por exemplo #8F1838.',
+        content: '🩸 Os textos do Tellonym foram atualizados.',
         ephemeral: true
       });
+
       return true;
     }
 
-    await atualizarConfiguracaoTellonym(
-      interaction.guild.id,
-      {
-        painel: {
-          titulo: interaction.fields.getTextInputValue('titulo'),
-          descricao: interaction.fields.getTextInputValue('descricao'),
-          textoBotao: interaction.fields.getTextInputValue('botao'),
-          cor
-        },
-        comentarios: {
-          textoBotao: interaction.fields.getTextInputValue('comentarios')
-        }
-      }
-    );
+    if (id === 'tellonym:admin:salvar_botoes_comentarios') {
+      const textoComentar = interaction.fields
+        .getTextInputValue('texto_comentar')
+        .trim();
 
-    await interaction.reply({
-      content: '🩸 Os textos do Tellonym foram atualizados.',
-      ephemeral: true
-    });
+      const emojiComentar = interaction.fields
+        .getTextInputValue('emoji_comentar')
+        .trim();
+
+      const textoVer = interaction.fields
+        .getTextInputValue('texto_ver')
+        .trim();
+
+      const emojiVer = interaction.fields
+        .getTextInputValue('emoji_ver')
+        .trim();
+
+      if (!textoComentar || !textoVer || !emojiComentar || !emojiVer) {
+        await interaction.reply({
+          content: 'Preencha os quatro campos para salvar a personalização.',
+          ephemeral: true
+        });
+        return true;
+      }
+
+      await atualizarConfiguracaoTellonym(
+        interaction.guild.id,
+        {
+          comentarios: {
+            textoBotaoComentar: textoComentar,
+            emojiBotaoComentar: emojiComentar,
+            textoBotaoVer: textoVer,
+            emojiBotaoVer: emojiVer
+          }
+        }
+      );
+
+      await interaction.reply({
+        content: '🩸 Os textos e emojis dos dois botões foram salvos!',
+        ephemeral: true
+      });
+
+      return true;
+    }
 
     return true;
   }
@@ -403,6 +507,13 @@ export async function processarAdministracaoTellonym(interaction) {
   if (id === 'tellonym:admin:editar') {
     await interaction.showModal(
       criarModalEdicao(c)
+    );
+    return true;
+  }
+
+  if (id === 'tellonym:admin:personalizar_botoes') {
+    await interaction.showModal(
+      criarModalBotoesComentarios(c)
     );
     return true;
   }
