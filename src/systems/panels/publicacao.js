@@ -437,3 +437,105 @@ async function carregarPainelPorLink(interaction) {
     'Painel carregado! O conteúdo foi importado para o seu editor. Você pode editar e depois usar **Publicar / Atualizar** para atualizar essa mesma mensagem.'
   );
 }
+export async function processarInteracaoPublicacao(interaction) {
+  try {
+    if (interaction.user.id !== config.ownerId) {
+      await responder(
+        interaction,
+        'Somente a proprietária pode administrar os painéis.'
+      );
+      return true;
+    }
+
+    if (!interaction.guildId || !interaction.guild) {
+      await responder(
+        interaction,
+        'Essa função só pode ser utilizada dentro do servidor.'
+      );
+      return true;
+    }
+
+    if (
+      interaction.isButton() &&
+      interaction.customId === 'painel_editor:publicar'
+    ) {
+      await abrirSelecaoCanal(interaction);
+      return true;
+    }
+
+    if (
+      interaction.isButton() &&
+      (
+        interaction.customId === 'painel_editor:carregar' ||
+        interaction.customId === 'painel_editor:editar_link'
+      )
+    ) {
+      await abrirModalLink(interaction);
+      return true;
+    }
+
+    if (
+      interaction.isChannelSelectMenu() &&
+      interaction.customId === 'painel_publicacao:selecionar_canal'
+    ) {
+      await interaction.deferUpdate();
+
+      const canalId = interaction.values[0];
+      const canal = await interaction.guild.channels.fetch(canalId);
+
+      if (
+        !canal ||
+        ![
+          ChannelType.GuildText,
+          ChannelType.GuildAnnouncement
+        ].includes(canal.type)
+      ) {
+        await interaction.editReply({
+          content: 'Escolha um canal de texto ou de anúncios.',
+          components: []
+        });
+        return true;
+      }
+
+      await publicarNoCanal(interaction, canal);
+      return true;
+    }
+
+    if (
+      interaction.isModalSubmit() &&
+      interaction.customId === 'painel_publicacao:carregar_link'
+    ) {
+      await carregarPainelPorLink(interaction);
+      return true;
+    }
+
+    return false;
+
+  } catch (erro) {
+    console.error('[PAINÉIS] Erro na publicação:', erro);
+
+    const mensagem =
+      'Não consegui concluir essa ação. Confira as permissões do bot e tente novamente.';
+
+    try {
+      if (interaction.deferred || interaction.replied) {
+        await interaction.followUp({
+          content: mensagem,
+          flags: MessageFlags.Ephemeral
+        });
+      } else {
+        await interaction.reply({
+          content: mensagem,
+          flags: MessageFlags.Ephemeral
+        });
+      }
+    } catch (erroResposta) {
+      console.error(
+        '[PAINÉIS] Não foi possível responder:',
+        erroResposta
+      );
+    }
+
+    return true;
+  }
+}
