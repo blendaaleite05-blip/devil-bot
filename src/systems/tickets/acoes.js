@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   UserSelectMenuBuilder
@@ -28,15 +29,22 @@ export async function processarAcaoTicket(interaction) {
   if (partes[0] !== 'ticket') return false;
 
   const acao = partes[1];
+
+  // Este arquivo só trata estas três ações.
+  // Avaliações por DM devem chegar ao avaliacao.js.
+  if (
+    !['adicionar_selecionado', 'adicionar', 'assumir'].includes(acao)
+  ) {
+    return false;
+  }
+
   const ticketId = partes[2];
 
   if (!interaction.guild) {
-    if (ehBotao || ehSelecao) {
-      await interaction.reply({
-        content: 'Essa ação só funciona dentro do servidor.',
-        ephemeral: true
-      });
-    }
+    await interaction.reply({
+      content: 'Essa ação só funciona dentro do servidor.',
+      ephemeral: true
+    });
 
     return true;
   }
@@ -98,8 +106,6 @@ export async function processarAcaoTicket(interaction) {
     return true;
   }
 
-  if (!ehBotao) return false;
-
   if (acao === 'adicionar') {
     if (interaction.user.id !== process.env.OWNER_ID) {
       await interaction.reply({
@@ -144,7 +150,7 @@ export async function processarAcaoTicket(interaction) {
     return true;
   }
 
-  if (acao !== 'assumir') return false;
+  if (acao !== 'assumir' || !ehBotao) return false;
 
   const configuracao = await obterConfiguracaoTickets(
     interaction.guild.id
