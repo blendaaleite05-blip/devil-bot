@@ -95,6 +95,7 @@ export async function processarReaberturaTicket(interaction) {
 
   let threadReaberta = false;
   let transacaoIniciada = false;
+  let reaberturaConfirmada = false;
 
   try {
     await conexao.query('BEGIN');
@@ -185,21 +186,38 @@ export async function processarReaberturaTicket(interaction) {
 
     await conexao.query('COMMIT');
     transacaoIniciada = false;
+    reaberturaConfirmada = true;
 
-    await interaction.channel.send({
-      content: [
-        '🔓 **Atendimento reaberto!**',
-        `**Ticket:** #${String(ticket.numero).padStart(3, '0')}`,
-        `**Reaberto por:** <@${interaction.user.id}>`,
-        'O atendimento continuará neste mesmo tópico.'
-      ].join('\n'),
-      allowedMentions: {
-        users: [interaction.user.id]
-      }
-    });
+    // A reabertura já foi confirmada no banco.
+    // Uma falha no aviso não deve arquivar novamente o ticket.
+
+    let avisoEnviado = true;
+
+    try {
+      await interaction.channel.send({
+        content: [
+          '🔓 **Atendimento reaberto!**',
+          `**Ticket:** #${String(ticket.numero).padStart(3, '0')}`,
+          `**Reaberto por:** <@${interaction.user.id}>`,
+          'O atendimento continuará neste mesmo tópico.'
+        ].join('\n'),
+        allowedMentions: {
+          users: [interaction.user.id]
+        }
+      });
+    } catch (erroAviso) {
+      avisoEnviado = false;
+
+      console.error(
+        '[TICKETS] Reabertura salva, mas o aviso não foi enviado:',
+        erroAviso
+      );
+    }
 
     await interaction.editReply(
-      `O ticket **#${String(ticket.numero).padStart(3, '0')}** foi reaberto com sucesso!`
+      avisoEnviado
+        ? `O ticket **#${String(ticket.numero).padStart(3, '0')}** foi reaberto com sucesso!`
+        : `O ticket **#${String(ticket.numero).padStart(3, '0')}** foi reaberto, mas não consegui enviar o aviso dentro do tópico.`
     );
 
     return true;
@@ -207,20 +225,25 @@ export async function processarReaberturaTicket(interaction) {
   } catch (erro) {
     if (transacaoIniciada) {
       await conexao.query('ROLLBACK').catch(() => {});
+      transacaoIniciada = false;
     }
 
-    if (threadReaberta) {
+    // Só arquiva novamente se a reabertura não foi confirmada.
+    if (threadReaberta && !reaberturaConfirmada) {
       await interaction.channel.setArchived(
         true,
         'Reabertura não concluída.'
       ).catch(() => {});
     }
 
-    console.error('[TICKETS] Erro ao reabrir ticket:', erro);
+    console.error(
+      '[TICKETS] Erro ao reabrir ticket:',
+      erro
+    );
 
     await interaction.editReply(
       'Ocorreu um erro ao tentar reabrir este atendimento.'
-    );
+    ).catch(() => {});
 
     return true;
 
