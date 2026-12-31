@@ -1,3 +1,4 @@
+
 import {
   ModalBuilder,
   TextInputBuilder,
@@ -15,7 +16,6 @@ import {
 } from './banco.js';
 
 import {
-  obterConfiguracao,
   salvarConfiguracao
 } from '../../configuracoes/index.js';
 
@@ -42,6 +42,7 @@ export async function processarRecursosEditor(interaction) {
       content: 'Você não tem autorização para alterar esses recursos.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -49,6 +50,7 @@ export async function processarRecursosEditor(interaction) {
     return false;
   }
 
+  // ABRIR SELETOR DE CARGO
   if (interaction.isButton() && acao === 'cargo') {
     const seletor = new RoleSelectMenuBuilder()
       .setCustomId('verificacao_editor:selecionar_cargo')
@@ -67,45 +69,52 @@ export async function processarRecursosEditor(interaction) {
     return true;
   }
 
+  // SALVAR CARGO ESCOLHIDO
   if (
     interaction.isRoleSelectMenu() &&
     acao === 'selecionar_cargo'
   ) {
+    await interaction.deferUpdate();
+
     const cargoId = interaction.values?.[0];
 
     if (!cargoId || cargoId === interaction.guildId) {
-      await interaction.update({
+      await interaction.editReply({
         content: 'Esse cargo não pode ser utilizado.',
         components: []
       });
+
       return true;
     }
 
     const cargo = await interaction.guild.roles.fetch(cargoId);
 
     if (!cargo || cargo.managed) {
-      await interaction.update({
+      await interaction.editReply({
         content: 'Esse cargo não existe ou não pode ser atribuído pelo bot.',
         components: []
       });
+
       return true;
     }
 
     const botMembro = await interaction.guild.members.fetchMe();
 
     if (!botMembro.permissions.has(PermissionFlagsBits.ManageRoles)) {
-      await interaction.update({
+      await interaction.editReply({
         content: 'O DEVIL BOT precisa da permissão Gerenciar Cargos.',
         components: []
       });
+
       return true;
     }
 
     if (botMembro.roles.highest.position <= cargo.position) {
-      await interaction.update({
+      await interaction.editReply({
         content: 'O cargo do DEVIL BOT precisa estar acima do cargo selecionado na hierarquia do servidor.',
         components: []
       });
+
       return true;
     }
 
@@ -115,7 +124,7 @@ export async function processarRecursosEditor(interaction) {
       cargo.id
     );
 
-    await interaction.update({
+    await interaction.editReply({
       content: `Cargo de verificado configurado com sucesso: <@&${cargo.id}>`,
       components: []
     });
@@ -123,21 +132,20 @@ export async function processarRecursosEditor(interaction) {
     return true;
   }
 
+  // ABRIR CONFIGURAÇÃO DOS MÉTODOS
   if (interaction.isButton() && acao === 'recursos') {
-    const cfg = await obterPainelVerificacao(interaction.guildId);
-
     const indicacao = new TextInputBuilder()
       .setCustomId('indicacao')
       .setLabel('Permitir indicação? (sim ou nao)')
       .setStyle(TextInputStyle.Short)
-      .setValue(cfg.recursos.permitirIndicacao ? 'sim' : 'nao')
+      .setPlaceholder('sim ou nao')
       .setRequired(true);
 
     const codigo = new TextInputBuilder()
       .setCustomId('codigo')
       .setLabel('Permitir código? (sim ou nao)')
       .setStyle(TextInputStyle.Short)
-      .setValue(cfg.recursos.permitirCodigo ? 'sim' : 'nao')
+      .setPlaceholder('sim ou nao')
       .setRequired(true);
 
     const modal = new ModalBuilder()
@@ -149,10 +157,19 @@ export async function processarRecursosEditor(interaction) {
       );
 
     await interaction.showModal(modal);
+
     return true;
   }
 
-  if (interaction.isModalSubmit() && acao === 'salvar_recursos') {
+  // SALVAR CONFIGURAÇÃO DOS MÉTODOS
+  if (
+    interaction.isModalSubmit() &&
+    acao === 'salvar_recursos'
+  ) {
+    await interaction.deferReply({
+      ephemeral: true
+    });
+
     const indicacao = interaction.fields
       .getTextInputValue('indicacao')
       .trim()
@@ -167,18 +184,18 @@ export async function processarRecursosEditor(interaction) {
       !['sim', 'nao'].includes(indicacao) ||
       !['sim', 'nao'].includes(codigo)
     ) {
-      await interaction.reply({
-        content: 'Responda somente com "sim" ou "nao".',
-        ephemeral: true
-      });
+      await interaction.editReply(
+        'Responda somente com "sim" ou "nao".'
+      );
+
       return true;
     }
 
     if (indicacao === 'nao' && codigo === 'nao') {
-      await interaction.reply({
-        content: 'Você precisa manter pelo menos um método de entrada ativo.',
-        ephemeral: true
-      });
+      await interaction.editReply(
+        'Você precisa manter pelo menos um método de entrada ativo.'
+      );
+
       return true;
     }
 
@@ -189,10 +206,9 @@ export async function processarRecursosEditor(interaction) {
 
     await salvarRascunhoPainel(interaction.guildId, cfg);
 
-    await interaction.reply({
-      content: 'Métodos de entrada atualizados e salvos no rascunho!',
-      ephemeral: true
-    });
+    await interaction.editReply(
+      'Métodos de entrada atualizados e salvos no rascunho!'
+    );
 
     return true;
   }
