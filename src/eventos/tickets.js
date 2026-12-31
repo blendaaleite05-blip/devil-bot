@@ -1,5 +1,9 @@
 
 import {
+  processarAdministracaoTickets
+} from '../systems/tickets/administracao.js';
+
+import {
   processarAberturaTicket
 } from '../systems/tickets/abertura.js';
 
@@ -28,8 +32,9 @@ export const nome = 'interactionCreate';
 
 export async function executar(interaction, client) {
   try {
-    // Disponibiliza o cliente para avaliações recebidas por DM.
     globalThis.__devilClient = client;
+
+    if (await processarAdministracaoTickets(interaction)) return;
 
     if (await processarAberturaTicket(interaction)) return;
 
@@ -41,8 +46,6 @@ export async function executar(interaction, client) {
 
     if (await processarFechamentoTicket(interaction)) return;
 
-    // O modal de comentário precisa ser tratado antes
-    // do handler geral de avaliação.
     if (await processarComentarioAvaliacao(interaction)) return;
 
     if (await processarAvaliacaoTicket(interaction)) return;
