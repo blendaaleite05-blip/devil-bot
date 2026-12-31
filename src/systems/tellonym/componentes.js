@@ -51,14 +51,32 @@ export function construirBotoesPublicacao({
     return [];
   }
 
-  const botao = new ButtonBuilder()
-    .setCustomId(`tellonym:comentarios:${publicacaoId}`)
+  const comentarios = configuracao.comentarios;
+
+  const botaoComentar = new ButtonBuilder()
+    .setCustomId(`tellonym:comentar:${publicacaoId}`)
+    .setLabel(comentarios.textoBotaoComentar || 'Comentar')
+    .setStyle(ButtonStyle.Danger);
+
+  if (comentarios.emojiBotaoComentar) {
+    botaoComentar.setEmoji(comentarios.emojiBotaoComentar);
+  }
+
+  const botaoVer = new ButtonBuilder()
+    .setCustomId(`tellonym:ver_comentarios:${publicacaoId}`)
     .setLabel(
-      `${configuracao.comentarios.textoBotao} (${quantidadeComentarios})`
+      `${comentarios.textoBotaoVer || 'Ver comentários'} (${quantidadeComentarios})`
     )
     .setStyle(ButtonStyle.Secondary);
 
+  if (comentarios.emojiBotaoVer) {
+    botaoVer.setEmoji(comentarios.emojiBotaoVer);
+  }
+
   return [
-    new ActionRowBuilder().addComponents(botao)
+    new ActionRowBuilder().addComponents(
+      botaoComentar,
+      botaoVer
+    )
   ];
 }
