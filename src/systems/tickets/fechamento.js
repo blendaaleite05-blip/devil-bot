@@ -32,6 +32,90 @@ import {
   enviarPedidoAvaliacao
 } from './avaliacao.js';
 
+async function processarReenvioAvaliacao(interaction, ticketId) {
+  const ticket = await buscarTicketPorId(ticketId);
+
+  if (
+    !ticket ||
+    ticket.guild_id !== interaction.guild.id ||
+    ticket.status !== 'fechado'
+  ) {
+    await interaction.reply({
+      content: 'Não encontrei um atendimento encerrado com esse identificador.',
+      ephemeral: true
+    });
+    return true;
+  }
+
+  const configuracao = await obterConfiguracaoTickets(
+    interaction.guild.id
+  );
+
+  const membro = await interaction.guild.members.fetch(
+    interaction.user.id
+  );
+
+  const autorizado =
+    interaction.user.id === process.env.OWNER_ID ||
+    membroTemCargoSuporte(membro, configuracao);
+
+  if (!autorizado) {
+    await interaction.reply({
+      content: 'Somente a proprietária ou a equipe de suporte pode reenviar a avaliação.',
+      ephemeral: true
+    });
+    return true;
+  }
+
+  if (!configuracao.avaliacao.ativa) {
+    await interaction.reply({
+      content: 'O sistema de avaliações está desativado.',
+      ephemeral: true
+    });
+    return true;
+  }
+
+  const existente = await banco.query(
+    `SELECT id
+     FROM devil_ticket_avaliacoes
+     WHERE ticket_id = $1
+     LIMIT 1`,
+    [ticket.id]
+  );
+
+  if (existente.rows.length) {
+    await interaction.reply({
+      content: 'Este atendimento já possui uma avaliação registrada. Não é necessário enviar outro pedido.',
+      ephemeral: true
+    });
+    return true;
+  }
+
+  await interaction.deferReply({ ephemeral: true });
+
+  try {
+    await enviarPedidoAvaliacao({
+      guild: interaction.guild,
+      ticket
+    });
+
+    await interaction.editReply(
+      'O pedido de avaliação foi enviado novamente por mensagem privada.'
+    );
+  } catch (erro) {
+    console.error(
+      '[TICKETS] Erro ao reenviar avaliação:',
+      erro
+    );
+
+    await interaction.editReply(
+      'Não consegui enviar a avaliação por DM. A pessoa pode estar com mensagens privadas bloqueadas.'
+    );
+  }
+
+  return true;
+}
+
 export async function processarFechamentoTicket(interaction) {
   const ehBotao = interaction.isButton();
   const ehModal = interaction.isModalSubmit();
@@ -42,7 +126,11 @@ export async function processarFechamentoTicket(interaction) {
 
   if (
     partes[0] !== 'ticket' ||
-    !['fechar', 'confirmar_fechamento'].includes(partes[1])
+    ![
+      'fechar',
+      'confirmar_fechamento',
+      'reenviar_avaliacao'
+    ].includes(partes[1])
   ) {
     return false;
   }
@@ -56,6 +144,15 @@ export async function processarFechamentoTicket(interaction) {
     });
 
     return true;
+  }
+
+  if (partes[1] === 'reenviar_avaliacao') {
+    if (!ehBotao) return false;
+
+    return processarReenvioAvaliacao(
+      interaction,
+      ticketId
+    );
   }
 
   if (ehBotao) {
@@ -197,8 +294,6 @@ export async function processarFechamentoTicket(interaction) {
       return true;
     }
 
-    // Aviso de encerramento.
-
     let avisoEnviado = false;
     let erroAviso = false;
 
@@ -243,8 +338,6 @@ export async function processarFechamentoTicket(interaction) {
       );
     }
 
-    // Exclusão da call temporária.
-
     let callExcluida = false;
     let erroCall = false;
 
@@ -274,8 +367,6 @@ export async function processarFechamentoTicket(interaction) {
       }
     }
 
-    // Arquivamento do ticket.
-
     let ticketArquivado = false;
     let erroArquivamento = false;
 
@@ -291,8 +382,6 @@ export async function processarFechamentoTicket(interaction) {
         erro
       );
     }
-
-    // Verificação e envio da avaliação.
 
     let avaliacaoEnviada = false;
     let avaliacaoJaConcluida = false;
@@ -332,8 +421,6 @@ export async function processarFechamentoTicket(interaction) {
       );
     }
 
-    // Resumo do fechamento.
-
     const numero = String(ticket.numero).padStart(3, '0');
 
     let mensagemFinal = '';
@@ -367,12 +454,29 @@ export async function processarFechamentoTicket(interaction) {
     } else if (avaliacaoDesativada) {
       mensagemFinal += '\nO sistema de avaliações está desativado.';
     } else if (erroAvaliacao) {
-      mensagemFinal += '\nOcorreu um erro ao tentar enviar a avaliação por DM.';
+      mensagemFinal += '\nNão foi possível enviar a avaliação por DM. Você pode tentar novamente pelo botão abaixo.';
     } else {
       mensagemFinal += '\nNão foi possível enviar a avaliação por DM.';
     }
 
-    await interaction.editReply(mensagemFinal);
+    const componentes = [];
+
+    if (erroAvaliacao && configuracao.avaliacao.ativa) {
+      componentes.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`ticket:reenviar_avaliacao:${ticket.id}`)
+            .setLabel('Reenviar avaliação')
+            .setEmoji('🔄')
+            .setStyle(ButtonStyle.Primary)
+        )
+      );
+    }
+
+    await interaction.editReply({
+      content: mensagemFinal,
+      components: componentes
+    });
 
     return true;
 
