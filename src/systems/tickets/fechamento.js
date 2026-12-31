@@ -1,8 +1,11 @@
+
 import {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
-  ActionRowBuilder
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle
 } from 'discord.js';
 
 import {
@@ -183,21 +186,40 @@ export async function processarFechamentoTicket(interaction) {
       return true;
     }
 
-    // Aviso de encerramento.
+    // Mensagem de encerramento com opção de reabertura.
 
     let avisoEnviado = false;
     let erroAviso = false;
 
     try {
+      const componentes = [];
+
+      if (configuracao.atendimento.permitirReabrir) {
+        const botaoReabrir = new ButtonBuilder()
+          .setCustomId(`ticket:reabrir:${ticket.id}`)
+          .setLabel('Reabrir ticket')
+          .setEmoji('🔓')
+          .setStyle(ButtonStyle.Success);
+
+        componentes.push(
+          new ActionRowBuilder().addComponents(botaoReabrir)
+        );
+      }
+
       await thread.send({
         content: [
           '🔒 **Atendimento encerrado.**',
           motivo ? `**Motivo:** ${motivo}` : '',
-          `**Encerrado por:** <@${interaction.user.id}>`
-        ].filter(Boolean).join('\n')
+          `**Encerrado por:** <@${interaction.user.id}>`,
+          configuracao.atendimento.permitirReabrir
+            ? 'A equipe de suporte poderá reabrir este atendimento pelo botão abaixo.'
+            : ''
+        ].filter(Boolean).join('\n'),
+        components: componentes
       });
 
       avisoEnviado = true;
+
     } catch (erro) {
       erroAviso = true;
 
@@ -225,7 +247,6 @@ export async function processarFechamentoTicket(interaction) {
 
           callExcluida = true;
         } else {
-          // A call já não existe. Não há nada para excluir.
           callExcluida = true;
         }
       } catch (erro) {
