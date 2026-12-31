@@ -1,6 +1,5 @@
-
 import { config } from '../config/ambiente.js';
-import { comandos } from '../comandos/index.js';
+import { comandos } from '../commands/index.js';
 
 export const nome = 'messageCreate';
 
