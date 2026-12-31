@@ -2,14 +2,29 @@ import {
   processarAberturaTicket
 } from '../systems/tickets/abertura.js';
 
+import {
+  processarAcaoTicket
+} from '../systems/tickets/acoes.js';
+
 export const nome = 'interactionCreate';
 
 export async function executar(interaction) {
   try {
-    await processarAberturaTicket(interaction);
+    const abriuTicket = await processarAberturaTicket(
+      interaction
+    );
+
+    if (abriuTicket) return;
+
+    const executouAcao = await processarAcaoTicket(
+      interaction
+    );
+
+    if (executouAcao) return;
+
   } catch (erro) {
     console.error(
-      'Erro no evento de tickets:',
+      'Erro no sistema de tickets:',
       erro
     );
 
