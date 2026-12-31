@@ -36,10 +36,7 @@ export async function enviarMensagemInicialTicket({
     throw new Error('O assunto deste ticket não foi encontrado.');
   }
 
-  const cargosSuporteIds = obterCargosSuporteIds(
-    configuracao
-  );
-
+  const cargosSuporteIds = obterCargosSuporteIds(configuracao);
   const atendimento = configuracao.atendimento || {};
 
   const descricao = [
@@ -128,13 +125,14 @@ export async function enviarMensagemInicialTicket({
     );
   }
 
-  const mencoesSuporte = cargosSuporteIds.map(
-    cargoId => `<@&${cargoId}>`
-  );
+  const mencionarSuporte =
+    atendimento.mencionarSuporte !== false;
 
   const conteudo = [
     `<@${solicitante.id}>`,
-    ...mencoesSuporte
+    ...(mencionarSuporte
+      ? cargosSuporteIds.map(cargoId => `<@&${cargoId}>`)
+      : [])
   ].join(' ');
 
   const mensagem = await thread.send({
@@ -143,7 +141,7 @@ export async function enviarMensagemInicialTicket({
     components: linhas,
     allowedMentions: {
       users: [solicitante.id],
-      roles: cargosSuporteIds
+      roles: mencionarSuporte ? cargosSuporteIds : []
     }
   });
 
