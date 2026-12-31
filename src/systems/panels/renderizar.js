@@ -168,9 +168,7 @@ function criarContainer(configuracao) {
     container.addMediaGalleryComponents(galeria);
   }
 
-  const botoes = criarBotoes(configuracao.elementos);
-
-  for (const linha of botoes) {
+  for (const linha of criarBotoes(configuracao.elementos)) {
     container.addActionRowComponents(linha);
   }
 
@@ -246,21 +244,16 @@ export function renderizarPainel(configuracao) {
     throw new Error('Configuração do painel inválida.');
   }
 
-  const botoes = criarBotoes(configuracao.elementos);
-
   if (configuracao.formato === 'embed') {
     return {
       embeds: [criarEmbed(configuracao)],
-      components: botoes
+      components: criarBotoes(configuracao.elementos)
     };
   }
 
   if (configuracao.formato === 'container') {
     return {
-      components: [
-        criarContainer(configuracao),
-        ...botoes
-      ].slice(0, 5),
+      components: [criarContainer(configuracao)],
       flags: MessageFlags.IsComponentsV2
     };
   }
