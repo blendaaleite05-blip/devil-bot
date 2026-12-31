@@ -66,6 +66,19 @@ export async function prepararVerificacao() {
 
       CREATE INDEX IF NOT EXISTS idx_codigos_acesso_ativos
         ON codigos_acesso (ativo, expira_em);
+
+      CREATE TABLE IF NOT EXISTS tentativas_codigo (
+        guild_id VARCHAR(20) NOT NULL,
+        discord_id VARCHAR(20) NOT NULL,
+        tentativas INTEGER NOT NULL DEFAULT 0,
+        inicio_janela TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        bloqueado_ate TIMESTAMPTZ,
+        atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (guild_id, discord_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tentativas_codigo_bloqueio
+        ON tentativas_codigo (bloqueado_ate);
     `);
 
     await conexao.query('COMMIT');
