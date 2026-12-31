@@ -4,6 +4,10 @@ import {
 } from './configuracao.js';
 
 import {
+  obterTellonym
+} from './banco.js';
+
+import {
   construirSelecaoDestinatarios,
   construirEscolhaAnonimato
 } from './selecao.js';
@@ -155,7 +159,7 @@ async function escolherModalidade(interaction, anonimo) {
   ) {
     return responderErro(
       interaction,
-      'Essa modalidade de publicação não está disponível.'
+      'Essa modalidade de envio não está disponível.'
     );
   }
 
@@ -279,6 +283,79 @@ async function iniciarComentario(interaction) {
   );
 }
 
+async function visualizarComentarios(interaction) {
+  if (!interaction.guild) {
+    return responderErro(
+      interaction,
+      'Os comentários só podem ser visualizados dentro do servidor.'
+    );
+  }
+
+  await interaction.deferReply({
+    ephemeral: true
+  });
+
+  try {
+    const publicacaoId = interaction.customId.split(':')[2];
+
+    const configuracao = await obterConfiguracaoCompletaTellonym(
+      interaction.guild.id
+    );
+
+    if (!configuracao.comentarios.ativados) {
+      return interaction.editReply({
+        content: 'Os comentários estão desativados.'
+      });
+    }
+
+    const publicacao = await obterTellonym(publicacaoId);
+
+    if (!publicacao) {
+      return interaction.editReply({
+        content: 'Essa publicação não foi encontrada.'
+      });
+    }
+
+    const canal = await interaction.guild.channels.fetch(
+      publicacao.canal_discord_id
+    );
+
+    if (!canal || !canal.isTextBased()) {
+      return interaction.editReply({
+        content: 'O canal dessa publicação não está disponível.'
+      });
+    }
+
+    const mensagem = await canal.messages.fetch(
+      publicacao.mensagem_discord_id
+    );
+
+    const thread = mensagem.thread;
+
+    if (!thread || publicacao.quantidade_comentarios === 0) {
+      return interaction.editReply({
+        content: 'Essa publicação ainda não recebeu comentários.'
+      });
+    }
+
+    const link = `https://discord.com/channels/${interaction.guild.id}/${thread.id}`;
+
+    await interaction.editReply({
+      content:
+        `🩸 **Comentários da publicação #${publicacaoId}**\n` +
+        `Total registrado: **${publicacao.quantidade_comentarios}**\n\n` +
+        `Acesse a conversa pública por aqui: ${link}`
+    });
+
+  } catch (erro) {
+    console.error('Erro ao visualizar comentários:', erro);
+
+    await interaction.editReply({
+      content: 'Não foi possível abrir os comentários dessa publicação.'
+    }).catch(() => {});
+  }
+}
+
 async function enviarComentario(interaction) {
   await interaction.deferReply({
     ephemeral: true
@@ -387,9 +464,17 @@ export async function processarInteracaoTellonym(interaction) {
 
     if (
       interaction.isButton() &&
-      id.startsWith('tellonym:comentarios:')
+      id.startsWith('tellonym:comentar:')
     ) {
       await iniciarComentario(interaction);
+      return true;
+    }
+
+    if (
+      interaction.isButton() &&
+      id.startsWith('tellonym:ver_comentarios:')
+    ) {
+      await visualizarComentarios(interaction);
       return true;
     }
 
