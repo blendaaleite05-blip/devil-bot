@@ -26,7 +26,7 @@ function criarCampo(id, rotulo, valor, estilo = TextInputStyle.Short, limite = 1
     .setMaxLength(limite)
     .setRequired(true);
 
-  if (valor !== undefined && valor !== null) {
+  if (valor !== undefined && valor !== null && valor !== '') {
     campo.setValue(String(valor));
   }
 
@@ -41,7 +41,7 @@ export async function processarInteracaoEditor(interaction) {
   if (interaction.user.id !== config.ownerId) {
     await interaction.reply({
       content: 'Você não tem autorização para editar este painel.',
-      ephemeral: true
+      flags: MessageFlags.Ephemeral
     });
     return true;
   }
@@ -49,7 +49,7 @@ export async function processarInteracaoEditor(interaction) {
   if (!interaction.guildId) {
     await interaction.reply({
       content: 'Este editor só pode ser utilizado dentro do servidor.',
-      ephemeral: true
+      flags: MessageFlags.Ephemeral
     });
     return true;
   }
@@ -82,12 +82,13 @@ export async function processarInteracaoEditor(interaction) {
     if (!/^#[0-9A-Fa-f]{6}$/.test(cor)) {
       await interaction.reply({
         content: 'Informe uma cor válida, como #8B1E3F.',
-        ephemeral: true
+        flags: MessageFlags.Ephemeral
       });
       return true;
     }
 
     const cfg = await obterPainelVerificacao(interaction.guildId);
+
     const autor = interaction.fields.getTextInputValue('autor').trim();
     const banner = interaction.fields.getTextInputValue('banner').trim();
 
@@ -102,7 +103,7 @@ export async function processarInteracaoEditor(interaction) {
 
     await interaction.reply({
       content: 'Aparência salva no rascunho!',
-      ephemeral: true
+      flags: MessageFlags.Ephemeral
     });
 
     return true;
@@ -139,7 +140,7 @@ export async function processarInteracaoEditor(interaction) {
 
     await interaction.reply({
       content: 'Textos atualizados e salvos!',
-      ephemeral: true
+      flags: MessageFlags.Ephemeral
     });
 
     return true;
@@ -154,26 +155,10 @@ export async function processarInteracaoEditor(interaction) {
       .setTitle('Organização do painel');
 
     modal.addComponents(
-      criarCampo(
-        'titulo_visivel',
-        'Mostrar título? (sim ou nao)',
-        cfg.organizacao.mostrarTitulo ? 'sim' : 'nao'
-      ),
-      criarCampo(
-        'descricao_visivel',
-        'Mostrar descrição? (sim ou nao)',
-        cfg.organizacao.mostrarDescricao ? 'sim' : 'nao'
-      ),
-      criarCampo(
-        'separador_grande',
-        'Separador grande? (sim ou nao)',
-        cfg.organizacao.separadorGrande ? 'sim' : 'nao'
-      ),
-      criarCampo(
-        'separador_pequeno',
-        'Separador pequeno? (sim ou nao)',
-        cfg.organizacao.separadorPequeno ? 'sim' : 'nao'
-      )
+      criarCampo('titulo_visivel', 'Mostrar título? (sim ou nao)', cfg.organizacao.mostrarTitulo ? 'sim' : 'nao'),
+      criarCampo('descricao_visivel', 'Mostrar descrição? (sim ou nao)', cfg.organizacao.mostrarDescricao ? 'sim' : 'nao'),
+      criarCampo('separador_grande', 'Separador grande? (sim ou nao)', cfg.organizacao.separadorGrande ? 'sim' : 'nao'),
+      criarCampo('separador_pequeno', 'Separador pequeno? (sim ou nao)', cfg.organizacao.separadorPequeno ? 'sim' : 'nao')
     );
 
     await interaction.showModal(modal);
@@ -193,15 +178,12 @@ export async function processarInteracaoEditor(interaction) {
     const valores = {};
 
     for (const campo of campos) {
-      const resposta = interaction.fields
-        .getTextInputValue(campo)
-        .trim()
-        .toLowerCase();
+      const resposta = interaction.fields.getTextInputValue(campo).trim().toLowerCase();
 
       if (!['sim', 'nao'].includes(resposta)) {
         await interaction.reply({
           content: 'Utilize somente "sim" ou "nao" em todos os campos.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return true;
       }
@@ -218,7 +200,7 @@ export async function processarInteracaoEditor(interaction) {
 
     await interaction.reply({
       content: 'Organização atualizada e salva no rascunho!',
-      ephemeral: true
+      flags: MessageFlags.Ephemeral
     });
 
     return true;
@@ -237,10 +219,19 @@ export async function processarInteracaoEditor(interaction) {
     return true;
   }
 
-  await interaction.reply({
-    content: 'Essa seção ainda está sendo preparada.',
-    ephemeral: true
-  });
+  // SALVAR RASCUNHO
+  if (interaction.isButton() && acao === 'salvar') {
+    const cfg = await obterPainelVerificacao(interaction.guildId);
 
-  return true;
+    await salvarRascunhoPainel(interaction.guildId, cfg);
+
+    await interaction.reply({
+      content: 'Seu rascunho foi salvo com sucesso no banco de dados!',
+      flags: MessageFlags.Ephemeral
+    });
+
+    return true;
+  }
+
+  return false;
 }
