@@ -557,3 +557,369 @@ export async function processarInteracaoPainel(interaction) {
       await responder(interaction, 'Aparência salva no rascunho!');
       return true;
     }
+    // AUTOR
+    if (interaction.isButton() && acao === 'autor') {
+      await abrirModal(
+        interaction,
+        'Configurar autor',
+        'painel_editor:salvar_autor',
+        [
+          campo('nome', 'Nome do autor', configuracao.aparencia.autor?.nome || '', TextInputStyle.Short, 256),
+          campo('icone', 'URL do ícone', configuracao.aparencia.autor?.icone || '', TextInputStyle.Short, 1000)
+        ]
+      );
+      return true;
+    }
+
+    if (interaction.isModalSubmit() && acao === 'salvar_autor') {
+      const nome = obterTexto(interaction, 'nome');
+      const icone = obterTexto(interaction, 'icone');
+
+      if (!validarUrl(icone)) {
+        await responder(interaction, 'Informe uma URL HTTP ou HTTPS válida para o ícone.');
+        return true;
+      }
+
+      await atualizarAparenciaPainel(configuracao, {
+        autor: nome ? { nome, icone: icone || null } : null
+      });
+
+      await responder(interaction, 'Autor atualizado!');
+      return true;
+    }
+
+    // RODAPÉ
+    if (interaction.isButton() && acao === 'rodape') {
+      await abrirModal(
+        interaction,
+        'Configurar rodapé',
+        'painel_editor:salvar_rodape',
+        [
+          campo('texto', 'Texto do rodapé', configuracao.aparencia.rodape?.texto || '', TextInputStyle.Short, 2048),
+          campo('icone', 'URL do ícone', configuracao.aparencia.rodape?.icone || '', TextInputStyle.Short, 1000)
+        ]
+      );
+      return true;
+    }
+
+    if (interaction.isModalSubmit() && acao === 'salvar_rodape') {
+      const texto = obterTexto(interaction, 'texto');
+      const icone = obterTexto(interaction, 'icone');
+
+      if (!validarUrl(icone)) {
+        await responder(interaction, 'Informe uma URL HTTP ou HTTPS válida para o ícone.');
+        return true;
+      }
+
+      await atualizarAparenciaPainel(configuracao, {
+        rodape: texto ? { texto, icone: icone || null } : null
+      });
+
+      await responder(interaction, 'Rodapé atualizado!');
+      return true;
+    }
+
+    // ORGANIZAÇÃO
+    if (interaction.isButton() && acao === 'organizacao') {
+      await abrirModal(
+        interaction,
+        'Organização do painel',
+        'painel_editor:salvar_organizacao',
+        [
+          campo('separadorGrande', 'Separador grande? sim ou nao', configuracao.organizacao.separadorGrande ? 'sim' : 'nao', TextInputStyle.Short, 3),
+          campo('separadorPequeno', 'Separador pequeno? sim ou nao', configuracao.organizacao.separadorPequeno ? 'sim' : 'nao', TextInputStyle.Short, 3)
+        ]
+      );
+      return true;
+    }
+
+    if (interaction.isModalSubmit() && acao === 'salvar_organizacao') {
+      const grande = obterTexto(interaction, 'separadorGrande').toLowerCase();
+      const pequeno = obterTexto(interaction, 'separadorPequeno').toLowerCase();
+
+      const valoresValidos = ['sim', 'nao', 'não'];
+
+      if (
+        !valoresValidos.includes(grande) ||
+        !valoresValidos.includes(pequeno)
+      ) {
+        await responder(interaction, 'Use somente sim ou nao nos dois campos.');
+        return true;
+      }
+
+      await atualizarOrganizacaoPainel(configuracao, {
+        separadorGrande: grande === 'sim',
+        separadorPequeno: pequeno === 'sim' || pequeno === 'não'
+      });
+
+      await responder(interaction, 'Organização atualizada!');
+      return true;
+    }
+
+    // FORMATO
+    if (interaction.isButton() && acao === 'formato') {
+      const botoes = [
+        new ButtonBuilder()
+          .setCustomId('painel_editor:formato_embed')
+          .setLabel('Embed tradicional')
+          .setStyle(ButtonStyle.Primary),
+
+        new ButtonBuilder()
+          .setCustomId('painel_editor:formato_container')
+          .setLabel('Container V2')
+          .setStyle(ButtonStyle.Secondary)
+      ];
+
+      await interaction.reply({
+        content: 'Escolha o formato do painel:',
+        components: [
+          new ActionRowBuilder().addComponents(botoes)
+        ],
+        flags: MessageFlags.Ephemeral
+      });
+
+      return true;
+    }
+
+    if (interaction.isButton() && acao.startsWith('formato_')) {
+      const formato = acao === 'formato_embed' ? 'embed' : 'container';
+
+      await alterarFormatoPainel(configuracao, formato);
+
+      await responder(interaction, `Formato alterado para **${formato}**.`);
+      return true;
+    }
+
+    // PRÉ-VISUALIZAÇÃO
+    if (interaction.isButton() && acao === 'preview') {
+      const resultado = await renderizarPainel(configuracao);
+
+      await interaction.reply({
+        ...resultado,
+        flags: MessageFlags.Ephemeral |
+          (configuracao.formato === 'container'
+            ? MessageFlags.IsComponentsV2
+            : 0)
+      });
+
+      return true;
+    }
+
+    // SALVAR RASCUNHO
+    if (interaction.isButton() && acao === 'salvar') {
+      await salvarRascunhoPainel(configuracao);
+
+      await responder(interaction, 'Rascunho salvo com sucesso!');
+      return true;
+    }
+
+    // SELECIONAR ELEMENTO
+    if (
+      interaction.isStringSelectMenu() &&
+      acao === 'selecionar_elemento'
+    ) {
+      await abrirAcoesElemento(
+        interaction,
+        configuracao,
+        interaction.values[0]
+      );
+
+      return true;
+    }
+
+    // EDITAR ELEMENTO
+    if (interaction.isButton() && acao === 'editar') {
+      await abrirEdicaoElemento(
+        interaction,
+        configuracao,
+        partes[2]
+      );
+
+      return true;
+    }
+
+    // SALVAR EDIÇÃO DE ELEMENTO
+    if (
+      interaction.isModalSubmit() &&
+      acao === 'salvar_edicao'
+    ) {
+      const id = partes[2];
+
+      const elemento = configuracao.elementos.find(
+        item => item.id === id
+      );
+
+      if (!elemento) {
+        await responder(interaction, 'Elemento não encontrado.');
+        return true;
+      }
+
+      let dados = {};
+
+      if (elemento.tipo === 'texto') {
+        dados.conteudo = obterTexto(interaction, 'conteudo');
+
+        if (!dados.conteudo) {
+          await responder(interaction, 'O texto não pode ficar vazio.');
+          return true;
+        }
+      }
+
+      if (elemento.tipo === 'imagem') {
+        dados.url = obterTexto(interaction, 'url');
+
+        if (!validarUrl(dados.url) || !dados.url) {
+          await responder(interaction, 'URL inválida.');
+          return true;
+        }
+      }
+
+      if (elemento.tipo === 'botao') {
+        dados.texto = obterTexto(interaction, 'texto');
+        dados.url = obterTexto(interaction, 'url');
+        dados.emoji = obterTexto(interaction, 'emoji') || null;
+
+        if (!dados.texto || !validarUrl(dados.url) || !dados.url) {
+          await responder(interaction, 'Confira o texto e o link do botão.');
+          return true;
+        }
+      }
+
+      if (elemento.tipo === 'galeria') {
+        dados.imagens = obterTexto(interaction, 'imagens')
+          .split('\n')
+          .map(url => url.trim())
+          .filter(Boolean);
+
+        if (
+          !dados.imagens.length ||
+          dados.imagens.length > 10 ||
+          dados.imagens.some(url => !validarUrl(url))
+        ) {
+          await responder(interaction, 'A galeria precisa ter de 1 a 10 URLs válidas.');
+          return true;
+        }
+      }
+
+      await editarElementoPainel(
+        configuracao,
+        id,
+        dados
+      );
+
+      await responder(interaction, 'Elemento atualizado!');
+      return true;
+    }
+
+    // REMOVER ELEMENTO
+    if (interaction.isButton() && acao === 'remover') {
+      await removerElementoPainel(
+        configuracao,
+        partes[2]
+      );
+
+      await responder(interaction, 'Elemento removido!');
+      return true;
+    }
+
+    // ATIVAR OU DESATIVAR ELEMENTO
+    if (interaction.isButton() && acao === 'alternar') {
+      const elemento = configuracao.elementos.find(
+        item => item.id === partes[2]
+      );
+
+      if (!elemento) {
+        await responder(interaction, 'Elemento não encontrado.');
+        return true;
+      }
+
+      await editarElementoPainel(
+        configuracao,
+        elemento.id,
+        { ativo: elemento.ativo === false }
+      );
+
+      await responder(
+        interaction,
+        elemento.ativo === false
+          ? 'Elemento ativado!'
+          : 'Elemento desativado!'
+      );
+
+      return true;
+    }
+
+    // TAMANHO DO SEPARADOR
+    if (interaction.isButton() && acao === 'tamanho') {
+      const id = partes[2];
+      const tamanho = partes[3];
+
+      if (!['grande', 'pequeno'].includes(tamanho)) {
+        await responder(interaction, 'Tamanho inválido.');
+        return true;
+      }
+
+      await editarElementoPainel(
+        configuracao,
+        id,
+        { tamanho }
+      );
+
+      await responder(interaction, 'Tamanho do separador atualizado!');
+      return true;
+    }
+
+    // MOVER ELEMENTO
+    if (interaction.isButton() && acao === 'mover') {
+      const id = partes[2];
+      const direcao = partes[3];
+
+      const indice = configuracao.elementos.findIndex(
+        elemento => elemento.id === id
+      );
+
+      if (indice === -1) {
+        await responder(interaction, 'Elemento não encontrado.');
+        return true;
+      }
+
+      const novoIndice = direcao === 'cima'
+        ? indice - 1
+        : indice + 1;
+
+      if (
+        novoIndice < 0 ||
+        novoIndice >= configuracao.elementos.length
+      ) {
+        await responder(interaction, 'Esse elemento já está nessa posição limite.');
+        return true;
+      }
+
+      const elementos = [...configuracao.elementos];
+
+      const [elemento] = elementos.splice(indice, 1);
+
+      elementos.splice(novoIndice, 0, elemento);
+
+      await reorganizarElementosPainel(
+        configuracao,
+        elementos
+      );
+
+      await responder(interaction, 'Ordem dos elementos atualizada!');
+      return true;
+    }
+
+    return true;
+
+  } catch (erro) {
+    console.error('[PAINEL] Erro ao processar interação:', erro);
+
+    await responder(
+      interaction,
+      'Ocorreu um erro ao executar essa ação. Confira o registro do bot.'
+    ).catch(() => {});
+
+    return true;
+  }
+}
