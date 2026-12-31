@@ -3,7 +3,8 @@ import {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
-  ActionRowBuilder
+  ActionRowBuilder,
+  MessageFlags
 } from 'discord.js';
 
 import { config } from '../../../config/ambiente.js';
@@ -13,10 +14,12 @@ import {
   salvarRascunhoPainel
 } from './banco.js';
 
+import {
+  renderizarPainelVerificacao
+} from './renderizar.js';
+
 export async function processarInteracaoEditor(interaction) {
-  if (
-    !interaction.customId.startsWith('verificacao_editor:')
-  ) {
+  if (!interaction.customId?.startsWith('verificacao_editor:')) {
     return false;
   }
 
@@ -36,10 +39,9 @@ export async function processarInteracaoEditor(interaction) {
     return true;
   }
 
-  if (
-    interaction.isButton() &&
-    interaction.customId === 'verificacao_editor:aparencia'
-  ) {
+  const acao = interaction.customId.split(':')[1];
+
+  if (interaction.isButton() && acao === 'aparencia') {
     const configuracao = await obterPainelVerificacao(
       interaction.guildId
     );
@@ -104,13 +106,13 @@ export async function processarInteracaoEditor(interaction) {
 
   if (
     interaction.isModalSubmit() &&
-    interaction.customId === 'verificacao_editor:salvar_aparencia'
+    acao === 'salvar_aparencia'
   ) {
     const cor = interaction.fields.getTextInputValue('cor').trim();
 
     if (!/^#[0-9A-Fa-f]{6}$/.test(cor)) {
       await interaction.reply({
-        content: 'A cor precisa estar no formato hexadecimal, como #8B1E3F.',
+        content: 'Informe uma cor hexadecimal válida, como #8B1E3F.',
         ephemeral: true
       });
       return true;
@@ -135,10 +137,8 @@ export async function processarInteracaoEditor(interaction) {
       interaction.fields.getTextInputValue('descricao').trim();
 
     configuracao.aparencia.cor = cor;
-
     configuracao.aparencia.autor.ativo = Boolean(nomeAutor);
     configuracao.aparencia.autor.nome = nomeAutor;
-
     configuracao.aparencia.banner = banner || null;
 
     await salvarRascunhoPainel(
@@ -149,6 +149,25 @@ export async function processarInteracaoEditor(interaction) {
     await interaction.reply({
       content: 'Aparência atualizada e salva no rascunho!',
       ephemeral: true
+    });
+
+    return true;
+  }
+
+  if (interaction.isButton() && acao === 'preview') {
+    const configuracao = await obterPainelVerificacao(
+      interaction.guildId
+    );
+
+    const painel = renderizarPainelVerificacao(configuracao);
+
+    const flags = painel.flags
+      ? painel.flags | MessageFlags.Ephemeral
+      : MessageFlags.Ephemeral;
+
+    await interaction.reply({
+      ...painel,
+      flags
     });
 
     return true;
