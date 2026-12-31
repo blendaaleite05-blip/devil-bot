@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   UserSelectMenuBuilder,
@@ -6,6 +7,8 @@ import {
   TextInputStyle,
   PermissionFlagsBits
 } from 'discord.js';
+
+import { banco } from '../database/conexao.js';
 
 import { processarResposta } from '../systems/verification/resposta.js';
 import { criarIndicacao } from '../systems/verification/indicacao.js';
@@ -46,6 +49,38 @@ async function responderErro(interaction, mensagem) {
 async function obterRecursos(guildId) {
   const configuracao = await obterPainelVerificacao(guildId);
   return configuracao.recursos;
+}
+
+async function reverterCargoSeNaoVerificado(guildId, discordId, membro, cargo) {
+  if (!membro || !cargo) return;
+
+  try {
+    const resultado = await banco.query(
+      `SELECT verificado
+       FROM membros
+       WHERE guild_id = $1
+         AND discord_id = $2`,
+      [guildId, discordId]
+    );
+
+    const verificacaoConcluida =
+      resultado.rows[0]?.verificado === true;
+
+    if (verificacaoConcluida) {
+      return;
+    }
+
+    await membro.roles.remove(
+      cargo,
+      'Reversão de verificação não concluída.'
+    );
+
+  } catch (erro) {
+    console.error(
+      'Não foi possível confirmar o estado da verificação ou reverter o cargo:',
+      erro
+    );
+  }
 }
 
 async function iniciarIndicacao(interaction) {
@@ -305,15 +340,12 @@ async function processarCodigo(interaction) {
       cargoAdicionado = false;
 
     } catch (erro) {
-      await membro.roles.remove(
-        cargo,
-        'Reversão de verificação não concluída.'
-      ).catch(remocaoErro => {
-        console.error(
-          'Não foi possível reverter o cargo:',
-          remocaoErro
-        );
-      });
+      await reverterCargoSeNaoVerificado(
+        guildId,
+        discordId,
+        membro,
+        cargo
+      );
 
       cargoAdicionado = false;
       throw erro;
@@ -330,10 +362,12 @@ async function processarCodigo(interaction) {
     console.error('Erro na verificação por código:', erro);
 
     if (cargoAdicionado && membro && cargo) {
-      await membro.roles.remove(
-        cargo,
-        'Reversão de verificação após falha.'
-      ).catch(() => {});
+      await reverterCargoSeNaoVerificado(
+        interaction.guild.id,
+        interaction.user.id,
+        membro,
+        cargo
+      );
     }
 
     await interaction.editReply({
