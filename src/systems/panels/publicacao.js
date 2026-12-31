@@ -236,3 +236,204 @@ function importarMensagemParaConfiguracao(mensagem, configuracao) {
 
   return nova;
 }
+async function abrirSelecaoCanal(interaction) {
+  const seletor = new ChannelSelectMenuBuilder()
+    .setCustomId('painel_publicacao:selecionar_canal')
+    .setPlaceholder('Escolha onde publicar o painel')
+    .setChannelTypes([
+      ChannelType.GuildText,
+      ChannelType.GuildAnnouncement
+    ]);
+
+  const linha = new ActionRowBuilder().addComponents(seletor);
+
+  await interaction.reply({
+    content: 'Em qual canal você deseja publicar o painel?',
+    components: [linha],
+    flags: MessageFlags.Ephemeral
+  });
+}
+
+async function abrirModalLink(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_publicacao:carregar_link')
+    .setTitle('Carregar painel publicado');
+
+  const campo = new TextInputBuilder()
+    .setCustomId('link')
+    .setLabel('Link da mensagem publicada pelo bot')
+    .setPlaceholder('Cole aqui o link da mensagem')
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(300);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(campo)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function publicarNoCanal(interaction, canal) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const membroBot = await obterMembroBot(interaction.guild);
+
+  await verificarPermissoes(canal, membroBot);
+
+  let mensagem;
+  let atualizou = false;
+
+  const publicacao = configuracao.publicacao;
+
+  if (
+    publicacao?.publicado &&
+    publicacao.guildId === interaction.guildId &&
+    publicacao.canalId === canal.id &&
+    publicacao.mensagemId
+  ) {
+    try {
+      mensagem = await canal.messages.fetch(publicacao.mensagemId);
+
+      if (mensagem.author.id === interaction.client.user.id) {
+        await mensagem.edit(renderizarPainel(configuracao));
+        atualizou = true;
+      } else {
+        mensagem = null;
+      }
+    } catch {
+      mensagem = null;
+    }
+  }
+
+  if (!mensagem) {
+    mensagem = await canal.send(renderizarPainel(configuracao));
+  }
+
+  configuracao.publicacao = {
+    canalId: canal.id,
+    mensagemId: mensagem.id,
+    guildId: interaction.guildId,
+    linkMensagem: mensagem.url,
+    publicado: true
+  };
+
+  await salvarRascunhoPainel(configuracao);
+
+  await interaction.editReply({
+    content: atualizou
+      ? `Painel atualizado com sucesso em ${canal}.`
+      : `Painel publicado com sucesso em ${canal}.`,
+    components: []
+  });
+}
+
+async function carregarPainelPorLink(interaction) {
+  const link = interaction.fields.getTextInputValue('link').trim();
+
+  const correspondencia = link.match(
+    /^https:\/\/(?:canary\.|ptb\.)?discord\.com\/channels\/(\d{17,20})\/(\d{17,20})\/(\d{17,20})$/
+  );
+
+  if (!correspondencia) {
+    await responder(
+      interaction,
+      'Esse link não parece ser válido. Copie o link de uma mensagem do Discord.'
+    );
+    return;
+  }
+
+  const [, guildId, canalId, mensagemId] = correspondencia;
+
+  if (guildId !== interaction.guildId) {
+    await responder(
+      interaction,
+      'A mensagem precisa pertencer a este servidor.'
+    );
+    return;
+  }
+
+  await interaction.deferReply({
+    flags: MessageFlags.Ephemeral
+  });
+
+  const canal = await interaction.guild.channels.fetch(canalId).catch(() => null);
+
+  if (
+    !canal ||
+    !canal.isTextBased() ||
+    !canal.messages
+  ) {
+    await interaction.editReply(
+      'Não consegui acessar o canal dessa mensagem.'
+    );
+    return;
+  }
+
+  const membroBot = await obterMembroBot(interaction.guild);
+
+  const permissoes = canal.permissionsFor(membroBot);
+
+  if (
+    !permissoes?.has('ViewChannel') ||
+    !permissoes?.has('ReadMessageHistory')
+  ) {
+    await interaction.editReply(
+      'Preciso das permissões Ver canal e Ver histórico de mensagens para carregar esse painel.'
+    );
+    return;
+  }
+
+  const mensagem = await canal.messages.fetch(mensagemId).catch(() => null);
+
+  if (!mensagem) {
+    await interaction.editReply(
+      'Não encontrei essa mensagem. Confira se ela ainda existe e se tenho acesso ao canal.'
+    );
+    return;
+  }
+
+  if (mensagem.author.id !== interaction.client.user.id) {
+    await interaction.editReply(
+      'Só posso carregar painéis publicados pelo próprio DEVIL BOT.'
+    );
+    return;
+  }
+
+  if (
+    !mensagem.embeds.length &&
+    !mensagem.components.length
+  ) {
+    await interaction.editReply(
+      'Essa mensagem não contém um painel compatível para carregar.'
+    );
+    return;
+  }
+
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const importada = importarMensagemParaConfiguracao(
+    mensagem,
+    configuracao
+  );
+
+  importada.publicacao = {
+    canalId: canal.id,
+    mensagemId: mensagem.id,
+    guildId: interaction.guildId,
+    linkMensagem: mensagem.url,
+    publicado: true
+  };
+
+  await salvarRascunhoPainel(importada);
+
+  await interaction.editReply(
+    'Painel carregado! O conteúdo foi importado para o seu editor. Você pode editar e depois usar **Publicar / Atualizar** para atualizar essa mesma mensagem.'
+  );
+}
