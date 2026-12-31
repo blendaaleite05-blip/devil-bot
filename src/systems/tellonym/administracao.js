@@ -18,10 +18,19 @@ import {
   atualizarConfiguracaoTellonym
 } from './configuracao.js';
 
+import {
+  obterDivisoriaTellonym,
+  salvarDivisoriaTellonym
+} from './banco.js';
+
 import { construirPainelTellonym } from './componentes.js';
+
+const uploadsPendentes = new Map();
+const TAMANHO_MAXIMO_BARRINHA = 8 * 1024 * 1024;
 
 async function criarEmbedAdministracao(guild) {
   const c = await obterConfiguracaoCompletaTellonym(guild.id);
+  const divisoria = await obterDivisoriaTellonym(guild.id);
 
   const canalPainel = c.canalPainelId
     ? `<#${c.canalPainelId}>`
@@ -50,8 +59,8 @@ async function criarEmbedAdministracao(guild) {
       `Sistema: ${c.comentarios.ativados ? '🟢 Ativado' : '🔴 Desativado'}\n` +
       `Botão: ${c.comentarios.textoBotao}\n\n` +
       '**BARRINHA ORNAMENTAL**\n' +
-      `${c.divisoria.ativada ? '🟢 Ativada' : '🔴 Desativada'}\n` +
-      `${c.divisoria.imagemUrl ? 'Imagem configurada' : 'Imagem ainda não enviada'}`
+      `Exibição: ${c.divisoria.ativada ? '🟢 Ativada' : '🔴 Desativada'}\n` +
+      `Imagem: ${divisoria ? '🟢 Imagem salva' : '🔴 Nenhuma imagem enviada'}`
     )
     .setFooter({
       text: 'DEVIL BOT • Configurações do Tellonym'
@@ -98,12 +107,21 @@ export async function criarPainelAdministracaoTellonym(guild) {
       .setStyle(ButtonStyle.Danger)
   );
 
+  const botaoBarrinha = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('tellonym:admin:enviar_barrinha')
+      .setLabel('Enviar / trocar barrinha')
+      .setEmoji('🩸')
+      .setStyle(ButtonStyle.Primary)
+  );
+
   return {
     embeds: [await criarEmbedAdministracao(guild)],
     components: [
       new ActionRowBuilder().addComponents(seletorPainel),
       new ActionRowBuilder().addComponents(seletorPublicacoes),
-      botoes
+      botoes,
+      botaoBarrinha
     ]
   };
 }
@@ -172,6 +190,89 @@ async function atualizarPainel(interaction) {
   await interaction.update(
     await criarPainelAdministracaoTellonym(interaction.guild)
   );
+}
+
+export async function processarUploadBarrinhaTellonym(message) {
+  if (!message.guild || message.author.bot) return false;
+
+  const chave = `${message.guild.id}:${message.author.id}`;
+  const pendencia = uploadsPendentes.get(chave);
+
+  if (!pendencia) return false;
+
+  if (message.author.id !== config.ownerId) return false;
+
+  if (message.channel.id !== pendencia.canalId) return false;
+
+  uploadsPendentes.delete(chave);
+
+  const anexo = message.attachments.first();
+
+  if (!anexo) {
+    await message.reply(
+      'Não encontrei uma imagem anexada. Clique novamente no botão do painel para tentar enviar.'
+    );
+    return true;
+  }
+
+  if (anexo.size > TAMANHO_MAXIMO_BARRINHA) {
+    await message.reply(
+      'A imagem ultrapassa o limite de 8 MB. Envie uma imagem menor.'
+    );
+    return true;
+  }
+
+  const contentType = anexo.contentType?.split(';')[0]?.toLowerCase();
+
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(contentType)) {
+    await message.reply(
+      'Formato não permitido. Envie uma imagem PNG, JPG ou WEBP.'
+    );
+    return true;
+  }
+
+  try {
+    const resposta = await fetch(anexo.url);
+
+    if (!resposta.ok) {
+      throw new Error('Não foi possível baixar a imagem do Discord.');
+    }
+
+    const imagem = Buffer.from(await resposta.arrayBuffer());
+
+    if (!imagem.length || imagem.length > TAMANHO_MAXIMO_BARRINHA) {
+      throw new Error('A imagem está vazia ou ultrapassa o limite permitido.');
+    }
+
+    await salvarDivisoriaTellonym({
+      guildId: message.guild.id,
+      imagem,
+      contentType,
+      nomeArquivo: anexo.name || 'tellonym-barrinha'
+    });
+
+    await atualizarConfiguracaoTellonym(
+      message.guild.id,
+      {
+        divisoria: {
+          ativada: true
+        }
+      }
+    );
+
+    await message.reply(
+      '🩸 Barrinha ornamental salva com sucesso! Ela será enviada automaticamente depois das próximas publicações.'
+    );
+
+  } catch (erro) {
+    console.error('Erro ao salvar barrinha do Tellonym:', erro);
+
+    await message.reply(
+      'Não consegui salvar essa imagem. Tente novamente pelo painel.'
+    );
+  }
+
+  return true;
 }
 
 export async function processarAdministracaoTellonym(interaction) {
@@ -253,6 +354,26 @@ export async function processarAdministracaoTellonym(interaction) {
   }
 
   if (!interaction.isButton()) return true;
+
+  if (id === 'tellonym:admin:enviar_barrinha') {
+    uploadsPendentes.set(
+      `${interaction.guild.id}:${interaction.user.id}`,
+      {
+        canalId: interaction.channelId
+      }
+    );
+
+    await interaction.reply({
+      content:
+        '🩸 **Envio da barrinha ornamental**\n' +
+        'Agora envie aqui no canal a imagem que deseja usar como barrinha, anexada à sua mensagem.\n\n' +
+        'Formatos aceitos: PNG, JPG ou WEBP. Limite: 8 MB.\n' +
+        'O envio substituirá a barrinha anterior.',
+      ephemeral: true
+    });
+
+    return true;
+  }
 
   if (id === 'tellonym:admin:editar') {
     await interaction.showModal(
