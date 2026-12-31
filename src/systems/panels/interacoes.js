@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -20,12 +19,20 @@ import {
   atualizarAparenciaPainel,
   atualizarOrganizacaoPainel,
   alterarFormatoPainel,
-  salvarRascunhoPainel
+  salvarRascunhoPainel,
+  reorganizarElementosPainel
 } from './index.js';
 
 import { renderizarPainel } from './renderizar.js';
 
-function campo(id, titulo, valor = '', estilo = TextInputStyle.Short, limite = 1000, obrigatorio = false) {
+function campo(
+  id,
+  titulo,
+  valor = '',
+  estilo = TextInputStyle.Short,
+  limite = 1000,
+  obrigatorio = false
+) {
   const input = new TextInputBuilder()
     .setCustomId(id)
     .setLabel(titulo)
@@ -72,6 +79,7 @@ function validarUrl(url) {
 
   try {
     const endereco = new URL(url);
+
     return ['http:', 'https:'].includes(endereco.protocol);
   } catch {
     return false;
@@ -80,17 +88,25 @@ function validarUrl(url) {
 
 async function abrirGerenciador(interaction, configuracao) {
   if (!configuracao.elementos.length) {
-    await responder(interaction, 'Seu painel ainda não possui elementos.');
+    await responder(
+      interaction,
+      'Seu painel ainda não possui elementos.'
+    );
     return;
   }
 
-  const opcoes = configuracao.elementos.slice(0, 25).map((elemento, indice) => ({
-    label: `${indice + 1}. ${elemento.tipo}`.slice(0, 100),
-    description: String(
-      elemento.conteudo || elemento.texto || elemento.url || elemento.tipo
-    ).slice(0, 100),
-    value: elemento.id
-  }));
+  const opcoes = configuracao.elementos.slice(0, 25).map(
+    (elemento, indice) => ({
+      label: `${indice + 1}. ${elemento.tipo}`.slice(0, 100),
+      description: String(
+        elemento.conteudo ||
+        elemento.texto ||
+        elemento.url ||
+        elemento.tipo
+      ).slice(0, 100),
+      value: elemento.id
+    })
+  );
 
   const seletor = new StringSelectMenuBuilder()
     .setCustomId('painel_editor:selecionar_elemento')
@@ -100,7 +116,7 @@ async function abrirGerenciador(interaction, configuracao) {
     .addOptions(opcoes);
 
   await interaction.reply({
-    content: 'Selecione o elemento que deseja editar ou remover:',
+    content: 'Selecione o elemento que deseja administrar:',
     components: [
       new ActionRowBuilder().addComponents(seletor)
     ],
@@ -108,8 +124,82 @@ async function abrirGerenciador(interaction, configuracao) {
   });
 }
 
+async function abrirAcoesElemento(interaction, configuracao, id) {
+  const indice = configuracao.elementos.findIndex(
+    elemento => elemento.id === id
+  );
+
+  if (indice === -1) {
+    await responder(interaction, 'Esse elemento não foi encontrado.');
+    return;
+  }
+
+  const elemento = configuracao.elementos[indice];
+
+  const botoes = [
+    new ButtonBuilder()
+      .setCustomId(`painel_editor:editar:${id}`)
+      .setLabel('Editar')
+      .setStyle(ButtonStyle.Primary),
+
+    new ButtonBuilder()
+      .setCustomId(`painel_editor:remover:${id}`)
+      .setLabel('Remover')
+      .setStyle(ButtonStyle.Danger),
+
+    new ButtonBuilder()
+      .setCustomId(`painel_editor:alternar:${id}`)
+      .setLabel(elemento.ativo === false ? 'Ativar' : 'Desativar')
+      .setStyle(ButtonStyle.Secondary)
+  ];
+
+  if (elemento.tipo === 'separador') {
+    botoes.push(
+      new ButtonBuilder()
+        .setCustomId(`painel_editor:tamanho:${id}:grande`)
+        .setLabel('Grande')
+        .setStyle(ButtonStyle.Secondary),
+
+      new ButtonBuilder()
+        .setCustomId(`painel_editor:tamanho:${id}:pequeno`)
+        .setLabel('Pequeno')
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
+
+  const movimento = [
+    new ButtonBuilder()
+      .setCustomId(`painel_editor:mover:${id}:cima`)
+      .setLabel('Mover para cima')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(indice === 0),
+
+    new ButtonBuilder()
+      .setCustomId(`painel_editor:mover:${id}:baixo`)
+      .setLabel('Mover para baixo')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(indice === configuracao.elementos.length - 1)
+  ];
+
+  const linhas = [
+    new ActionRowBuilder().addComponents(botoes)
+  ];
+
+  linhas.push(
+    new ActionRowBuilder().addComponents(movimento)
+  );
+
+  await interaction.reply({
+    content: `Elemento selecionado: **${elemento.tipo}**\nEscolha o que deseja fazer:`,
+    components: linhas,
+    flags: MessageFlags.Ephemeral
+  });
+}
+
 async function abrirEdicaoElemento(interaction, configuracao, id) {
-  const elemento = configuracao.elementos.find(item => item.id === id);
+  const elemento = configuracao.elementos.find(
+    item => item.id === id
+  );
 
   if (!elemento) {
     await responder(interaction, 'Esse elemento não foi encontrado.');
@@ -122,30 +212,53 @@ async function abrirEdicaoElemento(interaction, configuracao, id) {
 
   if (elemento.tipo === 'texto') {
     modal.addComponents(
-      campo('conteudo', 'Conteúdo do texto', elemento.conteudo, TextInputStyle.Paragraph, 4000, true)
+      campo(
+        'conteudo',
+        'Conteúdo do texto',
+        elemento.conteudo,
+        TextInputStyle.Paragraph,
+        4000,
+        true
+      )
     );
   } else if (elemento.tipo === 'imagem') {
     modal.addComponents(
-      campo('url', 'URL da imagem', elemento.url, TextInputStyle.Short, 1000, true)
+      campo(
+        'url',
+        'URL da imagem',
+        elemento.url,
+        TextInputStyle.Short,
+        1000,
+        true
+      )
     );
   } else if (elemento.tipo === 'botao') {
     modal.addComponents(
       campo('texto', 'Texto do botão', elemento.texto, TextInputStyle.Short, 80, true),
       campo('url', 'Link do botão', elemento.url, TextInputStyle.Short, 1000, true),
-      campo('emoji', 'Emoji opcional', elemento.emoji || '', TextInputStyle.Short, 100, false)
+      campo('emoji', 'Emoji opcional', elemento.emoji || '', TextInputStyle.Short, 100)
     );
   } else if (elemento.tipo === 'galeria') {
     modal.addComponents(
-      campo('imagens', 'URLs das imagens, uma por linha', (elemento.imagens || []).join('\n'), TextInputStyle.Paragraph, 4000, true)
+      campo(
+        'imagens',
+        'URLs das imagens, uma por linha',
+        (elemento.imagens || []).join('\n'),
+        TextInputStyle.Paragraph,
+        4000,
+        true
+      )
     );
   } else {
-    await responder(interaction, 'Este tipo de elemento não possui edição por formulário.');
+    await responder(
+      interaction,
+      'Este tipo de elemento não possui edição por formulário.'
+    );
     return;
   }
 
   await interaction.showModal(modal);
 }
-
 export async function processarInteracaoPainel(interaction) {
   const customId = interaction.customId || '';
 
@@ -154,12 +267,18 @@ export async function processarInteracaoPainel(interaction) {
   }
 
   if (interaction.user.id !== config.ownerId) {
-    await responder(interaction, 'Você não tem autorização para administrar os painéis.');
+    await responder(
+      interaction,
+      'Você não tem autorização para administrar os painéis.'
+    );
     return true;
   }
 
   if (!interaction.guildId) {
-    await responder(interaction, 'Este editor só pode ser utilizado dentro do servidor.');
+    await responder(
+      interaction,
+      'Este editor só pode ser utilizado dentro do servidor.'
+    );
     return true;
   }
 
@@ -174,9 +293,21 @@ export async function processarInteracaoPainel(interaction) {
 
     // ADICIONAR TEXTO
     if (interaction.isButton() && acao === 'adicionar_texto') {
-      await abrirModal(interaction, 'Adicionar texto', 'painel_editor:salvar_texto', [
-        campo('conteudo', 'Conteúdo do texto', '', TextInputStyle.Paragraph, 4000, true)
-      ]);
+      await abrirModal(
+        interaction,
+        'Adicionar texto',
+        'painel_editor:salvar_texto',
+        [
+          campo(
+            'conteudo',
+            'Conteúdo do texto',
+            '',
+            TextInputStyle.Paragraph,
+            4000,
+            true
+          )
+        ]
+      );
       return true;
     }
 
@@ -188,16 +319,33 @@ export async function processarInteracaoPainel(interaction) {
         return true;
       }
 
-      await adicionarElementoPainel(configuracao, 'texto', { conteudo });
+      await adicionarElementoPainel(
+        configuracao,
+        'texto',
+        { conteudo }
+      );
+
       await responder(interaction, 'Texto adicionado ao painel!');
       return true;
     }
 
     // ADICIONAR IMAGEM
     if (interaction.isButton() && acao === 'adicionar_imagem') {
-      await abrirModal(interaction, 'Adicionar imagem', 'painel_editor:salvar_imagem', [
-        campo('url', 'URL da imagem', '', TextInputStyle.Short, 1000, true)
-      ]);
+      await abrirModal(
+        interaction,
+        'Adicionar imagem',
+        'painel_editor:salvar_imagem',
+        [
+          campo(
+            'url',
+            'URL da imagem',
+            '',
+            TextInputStyle.Short,
+            1000,
+            true
+          )
+        ]
+      );
       return true;
     }
 
@@ -205,20 +353,40 @@ export async function processarInteracaoPainel(interaction) {
       const url = obterTexto(interaction, 'url');
 
       if (!validarUrl(url) || !url) {
-        await responder(interaction, 'Informe uma URL HTTP ou HTTPS válida.');
+        await responder(
+          interaction,
+          'Informe uma URL HTTP ou HTTPS válida.'
+        );
         return true;
       }
 
-      await adicionarElementoPainel(configuracao, 'imagem', { url });
+      await adicionarElementoPainel(
+        configuracao,
+        'imagem',
+        { url }
+      );
+
       await responder(interaction, 'Imagem adicionada ao painel!');
       return true;
     }
 
     // ADICIONAR GALERIA
     if (interaction.isButton() && acao === 'adicionar_galeria') {
-      await abrirModal(interaction, 'Adicionar galeria', 'painel_editor:salvar_galeria', [
-        campo('imagens', 'URLs das imagens, uma por linha', '', TextInputStyle.Paragraph, 4000, true)
-      ]);
+      await abrirModal(
+        interaction,
+        'Adicionar galeria',
+        'painel_editor:salvar_galeria',
+        [
+          campo(
+            'imagens',
+            'URLs das imagens, uma por linha',
+            '',
+            TextInputStyle.Paragraph,
+            4000,
+            true
+          )
+        ]
+      );
       return true;
     }
 
@@ -228,12 +396,24 @@ export async function processarInteracaoPainel(interaction) {
         .map(url => url.trim())
         .filter(Boolean);
 
-      if (!imagens.length || imagens.length > 10 || imagens.some(url => !validarUrl(url))) {
-        await responder(interaction, 'Informe de 1 a 10 URLs HTTP ou HTTPS válidas, uma por linha.');
+      if (
+        !imagens.length ||
+        imagens.length > 10 ||
+        imagens.some(url => !validarUrl(url))
+      ) {
+        await responder(
+          interaction,
+          'Informe de 1 a 10 URLs HTTP ou HTTPS válidas, uma por linha.'
+        );
         return true;
       }
 
-      await adicionarElementoPainel(configuracao, 'galeria', { imagens });
+      await adicionarElementoPainel(
+        configuracao,
+        'galeria',
+        { imagens }
+      );
+
       await responder(interaction, 'Galeria adicionada ao painel!');
       return true;
     }
@@ -245,6 +425,7 @@ export async function processarInteracaoPainel(interaction) {
           .setCustomId('painel_editor:separador_grande')
           .setLabel('Grande')
           .setStyle(ButtonStyle.Primary),
+
         new ButtonBuilder()
           .setCustomId('painel_editor:separador_pequeno')
           .setLabel('Pequeno')
@@ -253,17 +434,28 @@ export async function processarInteracaoPainel(interaction) {
 
       await interaction.reply({
         content: 'Escolha o tamanho do separador:',
-        components: [new ActionRowBuilder().addComponents(botoes)],
+        components: [
+          new ActionRowBuilder().addComponents(botoes)
+        ],
         flags: MessageFlags.Ephemeral
       });
 
       return true;
     }
 
-    if (interaction.isButton() && ['separador_grande', 'separador_pequeno'].includes(acao)) {
-      await adicionarElementoPainel(configuracao, 'separador', {
-        tamanho: acao === 'separador_grande' ? 'grande' : 'pequeno'
-      });
+    if (
+      interaction.isButton() &&
+      ['separador_grande', 'separador_pequeno'].includes(acao)
+    ) {
+      await adicionarElementoPainel(
+        configuracao,
+        'separador',
+        {
+          tamanho: acao === 'separador_grande'
+            ? 'grande'
+            : 'pequeno'
+        }
+      );
 
       await responder(interaction, 'Separador adicionado!');
       return true;
@@ -271,11 +463,16 @@ export async function processarInteracaoPainel(interaction) {
 
     // ADICIONAR BOTÃO
     if (interaction.isButton() && acao === 'adicionar_botao') {
-      await abrirModal(interaction, 'Adicionar botão', 'painel_editor:salvar_botao', [
-        campo('texto', 'Texto do botão', '', TextInputStyle.Short, 80, true),
-        campo('url', 'Link de destino', '', TextInputStyle.Short, 1000, true),
-        campo('emoji', 'Emoji opcional', '', TextInputStyle.Short, 100, false)
-      ]);
+      await abrirModal(
+        interaction,
+        'Adicionar botão',
+        'painel_editor:salvar_botao',
+        [
+          campo('texto', 'Texto do botão', '', TextInputStyle.Short, 80, true),
+          campo('url', 'Link de destino', '', TextInputStyle.Short, 1000, true),
+          campo('emoji', 'Emoji opcional', '', TextInputStyle.Short, 100)
+        ]
+      );
       return true;
     }
 
@@ -285,15 +482,22 @@ export async function processarInteracaoPainel(interaction) {
       const emoji = obterTexto(interaction, 'emoji');
 
       if (!texto || !url || !validarUrl(url)) {
-        await responder(interaction, 'Informe um texto e um link HTTP ou HTTPS válido.');
+        await responder(
+          interaction,
+          'Informe um texto e um link HTTP ou HTTPS válido.'
+        );
         return true;
       }
 
-      await adicionarElementoPainel(configuracao, 'botao', {
-        texto,
-        url,
-        emoji: emoji || null
-      });
+      await adicionarElementoPainel(
+        configuracao,
+        'botao',
+        {
+          texto,
+          url,
+          emoji: emoji || null
+        }
+      );
 
       await responder(interaction, 'Botão adicionado ao painel!');
       return true;
@@ -301,13 +505,18 @@ export async function processarInteracaoPainel(interaction) {
 
     // APARÊNCIA
     if (interaction.isButton() && acao === 'aparencia') {
-      await abrirModal(interaction, 'Editar aparência', 'painel_editor:salvar_aparencia', [
-        campo('titulo', 'Título', configuracao.aparencia.titulo, TextInputStyle.Short, 256),
-        campo('descricao', 'Descrição', configuracao.aparencia.descricao, TextInputStyle.Paragraph, 4000),
-        campo('cor', 'Cor hexadecimal', configuracao.aparencia.cor, TextInputStyle.Short, 7),
-        campo('banner', 'URL do banner', configuracao.aparencia.banner, TextInputStyle.Short, 1000),
-        campo('thumbnail', 'URL da thumbnail', configuracao.aparencia.thumbnail, TextInputStyle.Short, 1000)
-      ]);
+      await abrirModal(
+        interaction,
+        'Editar aparência',
+        'painel_editor:salvar_aparencia',
+        [
+          campo('titulo', 'Título', configuracao.aparencia.titulo, TextInputStyle.Short, 256),
+          campo('descricao', 'Descrição', configuracao.aparencia.descricao, TextInputStyle.Paragraph, 4000),
+          campo('cor', 'Cor hexadecimal', configuracao.aparencia.cor, TextInputStyle.Short, 7),
+          campo('banner', 'URL do banner', configuracao.aparencia.banner, TextInputStyle.Short, 1000),
+          campo('thumbnail', 'URL da thumbnail', configuracao.aparencia.thumbnail, TextInputStyle.Short, 1000)
+        ]
+      );
       return true;
     }
 
@@ -319,206 +528,32 @@ export async function processarInteracaoPainel(interaction) {
       const thumbnail = obterTexto(interaction, 'thumbnail');
 
       if (cor && !/^#[0-9a-fA-F]{6}$/.test(cor)) {
-        await responder(interaction, 'A cor precisa estar no formato #8B1E3F.');
+        await responder(
+          interaction,
+          'A cor precisa estar no formato #8B1E3F.'
+        );
         return true;
       }
 
       if (!validarUrl(banner) || !validarUrl(thumbnail)) {
-        await responder(interaction, 'As imagens precisam ter URLs HTTP ou HTTPS válidas.');
+        await responder(
+          interaction,
+          'As imagens precisam ter URLs HTTP ou HTTPS válidas.'
+        );
         return true;
       }
 
-      await atualizarAparenciaPainel(configuracao, {
-        titulo,
-        descricao,
-        cor: cor || '#8B1E3F',
-        banner: banner || null,
-        thumbnail: thumbnail || null
-      });
+      await atualizarAparenciaPainel(
+        configuracao,
+        {
+          titulo,
+          descricao,
+          cor: cor || '#8B1E3F',
+          banner: banner || null,
+          thumbnail: thumbnail || null
+        }
+      );
 
       await responder(interaction, 'Aparência salva no rascunho!');
       return true;
     }
-
-    // ORGANIZAÇÃO
-    if (interaction.isButton() && acao === 'organizacao') {
-      await abrirModal(interaction, 'Organização do painel', 'painel_editor:salvar_organizacao', [
-        campo('separador_grande', 'Separador grande? sim ou nao', configuracao.organizacao.separadorGrande ? 'sim' : 'nao', TextInputStyle.Short, 3, true),
-        campo('separador_pequeno', 'Separador pequeno? sim ou nao', configuracao.organizacao.separadorPequeno ? 'sim' : 'nao', TextInputStyle.Short, 3, true)
-      ]);
-      return true;
-    }
-
-    if (interaction.isModalSubmit() && acao === 'salvar_organizacao') {
-      const grande = obterTexto(interaction, 'separador_grande').toLowerCase();
-      const pequeno = obterTexto(interaction, 'separador_pequeno').toLowerCase();
-
-      if (!['sim', 'nao'].includes(grande) || !['sim', 'nao'].includes(pequeno)) {
-        await responder(interaction, 'Responda somente sim ou nao nos dois campos.');
-        return true;
-      }
-
-      await atualizarOrganizacaoPainel(configuracao, {
-        separadorGrande: grande === 'sim',
-        separadorPequeno: pequeno === 'sim'
-      });
-
-      await responder(interaction, 'Organização atualizada!');
-      return true;
-    }
-
-    // FORMATO
-    if (interaction.isButton() && acao === 'formato') {
-      const botoes = [
-        new ButtonBuilder()
-          .setCustomId('painel_editor:formato_embed')
-          .setLabel('Embed tradicional')
-          .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId('painel_editor:formato_container')
-          .setLabel('Container V2')
-          .setStyle(ButtonStyle.Primary)
-      ];
-
-      await interaction.reply({
-        content: 'Escolha o formato do painel:',
-        components: [new ActionRowBuilder().addComponents(botoes)],
-        flags: MessageFlags.Ephemeral
-      });
-
-      return true;
-    }
-
-    if (interaction.isButton() && ['formato_embed', 'formato_container'].includes(acao)) {
-      const formato = acao === 'formato_embed' ? 'embed' : 'container';
-
-      await alterarFormatoPainel(configuracao, formato);
-      await responder(interaction, `Formato alterado para ${formato === 'embed' ? 'Embed tradicional' : 'Container V2'}.`);
-      return true;
-    }
-
-    // GERENCIAR ELEMENTOS
-    if (interaction.isButton() && acao === 'elementos') {
-      await abrirGerenciador(interaction, configuracao);
-      return true;
-    }
-
-    if (interaction.isStringSelectMenu() && acao === 'selecionar_elemento') {
-      const id = interaction.values[0];
-
-      const botoes = [
-        new ButtonBuilder()
-          .setCustomId(`painel_editor:editar:${id}`)
-          .setLabel('Editar')
-          .setStyle(ButtonStyle.Primary),
-        new ButtonBuilder()
-          .setCustomId(`painel_editor:remover:${id}`)
-          .setLabel('Remover')
-          .setStyle(ButtonStyle.Danger)
-      ];
-
-      await interaction.reply({
-        content: 'O que deseja fazer com esse elemento?',
-        components: [new ActionRowBuilder().addComponents(botoes)],
-        flags: MessageFlags.Ephemeral
-      });
-
-      return true;
-    }
-
-    if (interaction.isButton() && acao === 'editar') {
-      await abrirEdicaoElemento(interaction, configuracao, partes[2]);
-      return true;
-    }
-
-    if (interaction.isModalSubmit() && acao === 'salvar_edicao') {
-      const id = partes[2];
-      const elemento = configuracao.elementos.find(item => item.id === id);
-
-      if (!elemento) {
-        await responder(interaction, 'Elemento não encontrado.');
-        return true;
-      }
-
-      let alteracoes = {};
-
-      if (elemento.tipo === 'texto') {
-        alteracoes.conteudo = obterTexto(interaction, 'conteudo');
-      } else if (elemento.tipo === 'imagem') {
-        alteracoes.url = obterTexto(interaction, 'url');
-
-        if (!validarUrl(alteracoes.url) || !alteracoes.url) {
-          await responder(interaction, 'URL inválida.');
-          return true;
-        }
-      } else if (elemento.tipo === 'botao') {
-        alteracoes.texto = obterTexto(interaction, 'texto');
-        alteracoes.url = obterTexto(interaction, 'url');
-        alteracoes.emoji = obterTexto(interaction, 'emoji') || null;
-
-        if (!alteracoes.texto || !validarUrl(alteracoes.url) || !alteracoes.url) {
-          await responder(interaction, 'Texto ou link inválido.');
-          return true;
-        }
-      } else if (elemento.tipo === 'galeria') {
-        const imagens = obterTexto(interaction, 'imagens')
-          .split('\n')
-          .map(url => url.trim())
-          .filter(Boolean);
-
-        if (!imagens.length || imagens.length > 10 || imagens.some(url => !validarUrl(url))) {
-          await responder(interaction, 'Informe de 1 a 10 URLs válidas.');
-          return true;
-        }
-
-        alteracoes.imagens = imagens;
-      }
-
-      await editarElementoPainel(configuracao, id, alteracoes);
-      await responder(interaction, 'Elemento atualizado!');
-      return true;
-    }
-
-    if (interaction.isButton() && acao === 'remover') {
-      await removerElementoPainel(configuracao, partes[2]);
-      await responder(interaction, 'Elemento removido do painel!');
-      return true;
-    }
-
-    // PRÉ-VISUALIZAÇÃO
-    if (interaction.isButton() && acao === 'preview') {
-      const painel = renderizarPainel(configuracao);
-
-      await interaction.reply({
-        ...painel,
-        flags: (painel.flags || 0) | MessageFlags.Ephemeral
-      });
-
-      return true;
-    }
-
-    // SALVAR RASCUNHO
-    if (interaction.isButton() && acao === 'salvar') {
-      await salvarRascunhoPainel(configuracao);
-      await responder(interaction, 'Rascunho salvo com sucesso!');
-      return true;
-    }
-
-    // PUBLICAÇÃO E CARREGAMENTO SERÃO CONECTADOS NOS PRÓXIMOS ARQUIVOS.
-    if (interaction.isButton() && ['publicar', 'editar_link'].includes(acao)) {
-      await responder(interaction, 'Essa etapa será conectada ao sistema de publicação do painel.');
-      return true;
-    }
-
-    return true;
-  } catch (erro) {
-    console.error('Erro no editor universal de painéis:', erro);
-
-    await responder(
-      interaction,
-      'Não foi possível executar essa ação. Verifique os dados e tente novamente.'
-    ).catch(() => {});
-
-    return true;
-  }
-}
