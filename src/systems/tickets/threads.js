@@ -40,7 +40,7 @@ export async function criarThreadTicket({
     const cargo = await guild.roles.fetch(cargoId)
       .catch(() => null);
 
-    if (cargo) {
+    if (cargo && !cargo.managed) {
       cargosValidos.push(cargo.id);
     }
   }
@@ -118,10 +118,31 @@ export async function criarThreadTicket({
       )
     );
 
-    for (const membro of equipeSuporte.values()) {
-      if (membro.id === solicitanteId) continue;
+    const falhas = [];
 
-      await thread.members.add(membro.id);
+    for (const membro of equipeSuporte.values()) {
+      if (
+        membro.id === solicitanteId ||
+        membro.id === proprietariaId
+      ) {
+        continue;
+      }
+
+      try {
+        await thread.members.add(membro.id);
+      } catch (erro) {
+        falhas.push({
+          usuarioId: membro.id,
+          erro: erro.message
+        });
+      }
+    }
+
+    if (falhas.length > 0) {
+      console.error(
+        `Falha ao adicionar ${falhas.length} membro(s) de suporte ao ticket ${numero}:`,
+        falhas
+      );
     }
 
     return thread;
