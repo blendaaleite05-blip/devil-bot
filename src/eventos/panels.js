@@ -1,7 +1,12 @@
 import { MessageFlags } from 'discord.js';
 
-import { processarInteracaoPainel } from '../systems/panels/interacoes.js';
-import { processarInteracaoPublicacao } from '../systems/panels/publicacao.js';
+import {
+  processarInteracaoPainel
+} from '../systems/panels/interacoes.js';
+
+import {
+  processarInteracaoPublicacao
+} from '../systems/panels/publicacao.js';
 
 export const nome = 'interactionCreate';
 
@@ -10,6 +15,7 @@ export async function executar(interaction) {
 
   const ehPublicacao =
     customId === 'painel_editor:publicar' ||
+    customId === 'painel_editor:carregar' ||
     customId === 'painel_editor:editar_link' ||
     customId.startsWith('painel_publicacao:');
 
@@ -26,7 +32,10 @@ export async function executar(interaction) {
     await processarInteracaoPainel(interaction);
 
   } catch (erro) {
-    console.error('[PAINÉIS] Erro ao processar interação:', erro);
+    console.error(
+      '[PAINÉIS] Erro ao processar interação:',
+      erro
+    );
 
     const resposta = {
       content: 'Ocorreu um erro ao executar essa ação. Tente novamente.',
@@ -40,7 +49,10 @@ export async function executar(interaction) {
         await interaction.reply(resposta);
       }
     } catch (erroResposta) {
-      console.error('[PAINÉIS] Não foi possível enviar a resposta:', erroResposta);
+      console.error(
+        '[PAINÉIS] Não foi possível enviar a resposta:',
+        erroResposta
+      );
     }
   }
 }
