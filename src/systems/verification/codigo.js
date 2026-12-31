@@ -1,5 +1,9 @@
 
-import { createHash, randomBytes } from 'node:crypto';
+import {
+  createHash,
+  randomInt
+} from 'node:crypto';
+
 import { banco } from '../../database/conexao.js';
 
 const CARACTERES = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -9,7 +13,7 @@ function gerarCodigoCurto() {
 
   for (let i = 0; i < 6; i++) {
     codigo += CARACTERES[
-      randomBytes(1)[0] % CARACTERES.length
+      randomInt(0, CARACTERES.length)
     ];
   }
 
@@ -66,7 +70,9 @@ export async function gerarCodigo(
         expiraEm: resultado.rows[0].expira_em
       };
     } catch (erro) {
-      if (erro.code !== '23505') throw erro;
+      if (erro.code !== '23505') {
+        throw erro;
+      }
     }
   }
 
@@ -75,7 +81,10 @@ export async function gerarCodigo(
 
 export async function validarCodigo(codigo) {
   if (typeof codigo !== 'string' || !codigo.trim()) {
-    return { valido: false, motivo: 'Informe um código.' };
+    return {
+      valido: false,
+      motivo: 'Informe um código.'
+    };
   }
 
   const resultado = await banco.query(
@@ -87,13 +96,19 @@ export async function validarCodigo(codigo) {
   );
 
   if (resultado.rows.length === 0) {
-    return { valido: false, motivo: 'Código inexistente.' };
+    return {
+      valido: false,
+      motivo: 'Código inexistente.'
+    };
   }
 
   const registro = resultado.rows[0];
 
   if (!registro.ativo) {
-    return { valido: false, motivo: 'Código revogado ou utilizado.' };
+    return {
+      valido: false,
+      motivo: 'Código revogado ou utilizado.'
+    };
   }
 
   if (
@@ -107,11 +122,20 @@ export async function validarCodigo(codigo) {
       [registro.id]
     );
 
-    return { valido: false, motivo: 'Código expirado.' };
+    return {
+      valido: false,
+      motivo: 'Código expirado.'
+    };
   }
 
-  if (Number(registro.usos_atuais) >= Number(registro.usos_maximos)) {
-    return { valido: false, motivo: 'Limite de usos atingido.' };
+  if (
+    Number(registro.usos_atuais) >=
+    Number(registro.usos_maximos)
+  ) {
+    return {
+      valido: false,
+      motivo: 'Limite de usos atingido.'
+    };
   }
 
   return {
@@ -121,13 +145,6 @@ export async function validarCodigo(codigo) {
   };
 }
 
-/*
- * Conclui o uso do código e registra o membro
- * na mesma transação do PostgreSQL.
- *
- * Se qualquer operação falhar, nenhuma das duas
- * alterações será confirmada.
- */
 export async function concluirVerificacaoComCodigo(
   codigoId,
   guildId,
@@ -210,7 +227,7 @@ export async function concluirVerificacaoComCodigo(
         respondido_em,
         respondido_por
       )
-      VALUES ($1, $2, 'codigo', 'aprovado', NOW(), $1)`,
+      VALUES ($1, $2, 'codigo', 'aprovada', NOW(), $1)`,
       [discordId, guildId]
     );
 
