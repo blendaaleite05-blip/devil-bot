@@ -8,6 +8,7 @@ export async function prepararVerificacao() {
       solicitante_id VARCHAR(20) NOT NULL,
       indicador_id VARCHAR(20),
       guild_id VARCHAR(20),
+      canal_id VARCHAR(20),
       metodo VARCHAR(20) NOT NULL,
       status VARCHAR(20) NOT NULL DEFAULT 'pendente',
       tentativas INTEGER NOT NULL DEFAULT 0,
@@ -20,6 +21,9 @@ export async function prepararVerificacao() {
     ALTER TABLE verificacoes
     ADD COLUMN IF NOT EXISTS guild_id VARCHAR(20);
 
+    ALTER TABLE verificacoes
+    ADD COLUMN IF NOT EXISTS canal_id VARCHAR(20);
+
     CREATE INDEX IF NOT EXISTS idx_verificacoes_solicitante
     ON verificacoes (solicitante_id);
 
@@ -28,6 +32,10 @@ export async function prepararVerificacao() {
 
     CREATE INDEX IF NOT EXISTS idx_verificacoes_guild
     ON verificacoes (guild_id);
+
+    CREATE INDEX IF NOT EXISTS idx_verificacoes_expiracao
+    ON verificacoes (expira_em)
+    WHERE status = 'pendente';
 
     CREATE TABLE IF NOT EXISTS codigos_acesso (
       id BIGSERIAL PRIMARY KEY,
