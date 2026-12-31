@@ -42,10 +42,13 @@ export async function processarPublicacaoEditor(interaction) {
       content: 'Você não tem autorização para publicar este painel.',
       flags: MessageFlags.Ephemeral
     });
+
     return true;
   }
 
-  if (!interaction.guildId || !interaction.guild) return false;
+  if (!interaction.guildId || !interaction.guild) {
+    return false;
+  }
 
   // ABRIR SELETOR DE CANAL
   if (interaction.isButton() && acao === 'publicacao') {
@@ -73,6 +76,8 @@ export async function processarPublicacaoEditor(interaction) {
     interaction.isChannelSelectMenu() &&
     acao === 'selecionar_canal'
   ) {
+    await interaction.deferUpdate();
+
     const canalId = interaction.values[0];
 
     const canal = await interaction.guild.channels.fetch(canalId);
@@ -84,20 +89,19 @@ export async function processarPublicacaoEditor(interaction) {
         ChannelType.GuildAnnouncement
       ].includes(canal.type)
     ) {
-      await interaction.update({
+      await interaction.editReply({
         content: 'Não foi possível utilizar esse canal. Escolha um canal de texto.',
         components: []
       });
+
       return true;
     }
 
     const permissoes = canal.permissionsFor(interaction.client.user);
 
-    const permissaoEmbed =
-      await obterPainelVerificacao(interaction.guildId);
+    const cfg = await obterPainelVerificacao(interaction.guildId);
 
-    const precisaEmbed =
-      permissaoEmbed.formato === 'embed';
+    const precisaEmbed = cfg.formato === 'embed';
 
     if (
       !permissoes?.has(PermissionFlagsBits.ViewChannel) ||
@@ -107,14 +111,13 @@ export async function processarPublicacaoEditor(interaction) {
         !permissoes?.has(PermissionFlagsBits.EmbedLinks)
       )
     ) {
-      await interaction.update({
+      await interaction.editReply({
         content: 'Não tenho todas as permissões necessárias para publicar nesse canal.',
         components: []
       });
+
       return true;
     }
-
-    const cfg = permissaoEmbed;
 
     cfg.publicacao.canalId = canal.id;
 
@@ -125,7 +128,7 @@ export async function processarPublicacaoEditor(interaction) {
       .setLabel('Publicar painel')
       .setStyle(ButtonStyle.Success);
 
-    await interaction.update({
+    await interaction.editReply({
       content: `Canal selecionado: <#${canal.id}>\n\nConfirme abaixo para publicar o painel.`,
       components: [
         new ActionRowBuilder().addComponents(publicar)
@@ -150,6 +153,7 @@ export async function processarPublicacaoEditor(interaction) {
       await interaction.editReply(
         'Escolha um canal antes de publicar.'
       );
+
       return true;
     }
 
@@ -167,6 +171,7 @@ export async function processarPublicacaoEditor(interaction) {
       await interaction.editReply(
         'O canal salvo não está disponível. Escolha outro canal.'
       );
+
       return true;
     }
 
@@ -183,6 +188,7 @@ export async function processarPublicacaoEditor(interaction) {
       await interaction.editReply(
         'Não tenho todas as permissões necessárias para publicar nesse canal.'
       );
+
       return true;
     }
 
@@ -196,6 +202,7 @@ export async function processarPublicacaoEditor(interaction) {
         await interaction.editReply(
           `Já existe um painel registrado nesse canal: ${mensagemExistente.url}\n\nUtilize a opção **Editar painel publicado** para atualizar a mensagem existente.`
         );
+
         return true;
       }
     }
