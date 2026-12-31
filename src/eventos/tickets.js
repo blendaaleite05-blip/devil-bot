@@ -12,6 +12,10 @@ import {
 } from '../systems/tickets/abertura.js';
 
 import {
+  processarTransferenciaTicket
+} from '../systems/tickets/transferencia.js';
+
+import {
   processarAcaoTicket
 } from '../systems/tickets/acoes.js';
 
@@ -43,6 +47,8 @@ export async function executar(interaction, client) {
     if (await processarAssuntosTickets(interaction)) return;
 
     if (await processarAberturaTicket(interaction)) return;
+
+    if (await processarTransferenciaTicket(interaction)) return;
 
     if (await processarAcaoTicket(interaction)) return;
 
