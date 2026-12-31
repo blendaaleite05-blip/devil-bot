@@ -35,6 +35,8 @@ export async function executar(membroAntigo, membroNovo) {
       [membroNovo.guild.id]
     );
 
+    const proprietariaId = process.env.OWNER_ID;
+
     for (const ticket of resultado.rows) {
       try {
         const thread = await membroNovo.guild.channels.fetch(
@@ -46,8 +48,13 @@ export async function executar(membroAntigo, membroNovo) {
         if (temCargo) {
           await thread.members.add(membroNovo.id);
         } else {
-          // Nunca remove a pessoa do próprio atendimento.
-          if (ticket.solicitante_id === membroNovo.id) continue;
+          // Nunca remove o solicitante nem a proprietária.
+          if (
+            ticket.solicitante_id === membroNovo.id ||
+            proprietariaId === membroNovo.id
+          ) {
+            continue;
+          }
 
           await thread.members.remove(membroNovo.id);
         }
