@@ -5,23 +5,28 @@ export const nome = 'messageUpdate';
 
 export async function executar(mensagemAntiga, mensagemNova) {
   try {
-    if (!mensagemNova.guild || !mensagemNova.channel?.isThread()) {
-      return;
-    }
+    if (!mensagemAntiga || !mensagemNova) return;
 
-    if (mensagemNova.author?.bot) return;
-
-    if (mensagemAntiga.partial) {
-      mensagemAntiga = await mensagemAntiga.fetch();
-    }
+    // Não buscar a mensagem antiga se ela for parcial:
+    // o Discord pode retornar a versão já editada.
+    if (mensagemAntiga.partial) return;
 
     if (mensagemNova.partial) {
       mensagemNova = await mensagemNova.fetch();
     }
 
-    if (!mensagemAntiga || !mensagemNova) return;
+    if (!mensagemNova.guild || !mensagemNova.channel?.isThread()) {
+      return;
+    }
 
-    if (mensagemAntiga.content === mensagemNova.content) {
+    if (!mensagemNova.author || mensagemNova.author.bot) {
+      return;
+    }
+
+    const conteudoAnterior = mensagemAntiga.content || '';
+    const conteudoNovo = mensagemNova.content || '';
+
+    if (conteudoAnterior === conteudoNovo) {
       return;
     }
 
@@ -48,8 +53,8 @@ export async function executar(mensagemAntiga, mensagemNova) {
         mensagemNova.channel.id,
         mensagemNova.id,
         mensagemNova.author.id,
-        mensagemAntiga.content || '',
-        mensagemNova.content || ''
+        conteudoAnterior,
+        conteudoNovo
       ]
     );
 
