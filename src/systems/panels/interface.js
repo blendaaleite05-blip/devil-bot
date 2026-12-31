@@ -33,13 +33,13 @@ export function criarInterfacePainel(configuracao) {
     .setTitle('DIABAS — Criador universal de painéis')
     .setDescription(
       'Monte painéis para qualquer finalidade do servidor.\n\n' +
-      '**Conteúdo**\n' +
+      '**CONTEÚDO**\n' +
       'Adicione textos, imagens, galerias, separadores e botões.\n\n' +
-      '**Aparência**\n' +
-      'Personalize título, descrição, cor, banner, thumbnail e rodapé.\n\n' +
-      '**Organização**\n' +
+      '**APARÊNCIA**\n' +
+      'Personalize título, descrição, cor, banner, thumbnail, autor e rodapé.\n\n' +
+      '**ORGANIZAÇÃO**\n' +
       'Edite, remova e reorganize os elementos do painel.\n\n' +
-      '**Publicação**\n' +
+      '**PUBLICAÇÃO**\n' +
       'Visualize o resultado, escolha o canal e publique. Também é possível carregar um painel já publicado para atualizá-lo.'
     )
     .addFields(
@@ -91,53 +91,3 @@ export function criarInterfacePainel(configuracao) {
       .setLabel('Adicionar botão')
       .setStyle(ButtonStyle.Secondary)
   );
-
-  const linha2 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('painel_editor:aparencia')
-      .setLabel('Aparência')
-      .setStyle(ButtonStyle.Primary),
-
-    new ButtonBuilder()
-      .setCustomId('painel_editor:organizacao')
-      .setLabel('Organização')
-      .setStyle(ButtonStyle.Secondary),
-
-    new ButtonBuilder()
-      .setCustomId('painel_editor:elementos')
-      .setLabel('Gerenciar elementos')
-      .setStyle(ButtonStyle.Secondary),
-
-    new ButtonBuilder()
-      .setCustomId('painel_editor:formato')
-      .setLabel('Formato')
-      .setStyle(ButtonStyle.Secondary),
-
-    new ButtonBuilder()
-      .setCustomId('painel_editor:preview')
-      .setLabel('Pré-visualizar')
-      .setStyle(ButtonStyle.Success)
-  );
-
-  const linha3 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('painel_editor:publicar')
-      .setLabel('Publicar / atualizar')
-      .setStyle(ButtonStyle.Success),
-
-    new ButtonBuilder()
-      .setCustomId('painel_editor:editar_link')
-      .setLabel('Carregar painel existente')
-      .setStyle(ButtonStyle.Primary),
-
-    new ButtonBuilder()
-      .setCustomId('painel_editor:salvar')
-      .setLabel('Salvar rascunho')
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  return {
-    embeds: [embed],
-    components: [linha1, linha2, linha3]
-  };
-}
