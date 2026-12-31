@@ -5,7 +5,8 @@ import {
 } from 'discord.js';
 
 import {
-  obterConfiguracaoTickets
+  obterConfiguracaoTickets,
+  membroTemCargoSuporte
 } from './configuracao.js';
 
 import {
@@ -30,8 +31,6 @@ export async function processarAcaoTicket(interaction) {
 
   const acao = partes[1];
 
-  // Este arquivo só trata estas três ações.
-  // Avaliações por DM devem chegar ao avaliacao.js.
   if (
     !['adicionar_selecionado', 'adicionar', 'assumir'].includes(acao)
   ) {
@@ -165,16 +164,11 @@ export async function processarAcaoTicket(interaction) {
     return true;
   }
 
-  const cargoSuporteId = configuracao.suporte.cargoId;
-
   const membro = await interaction.guild.members.fetch(
     interaction.user.id
   );
 
-  const ehSuporte = cargoSuporteId &&
-    membro.roles.cache.has(cargoSuporteId);
-
-  if (!ehSuporte) {
+  if (!membroTemCargoSuporte(membro, configuracao)) {
     await interaction.reply({
       content: 'Somente a equipe de suporte pode assumir atendimentos.',
       ephemeral: true
