@@ -1,5 +1,12 @@
-import { gerarCodigo } from '../systems/verification/codigo.js';
-import { verificarProprietariaMensagem } from '../utils/permissoes.js';
+
+import {
+  gerarCodigo,
+  revogarCodigo
+} from '../systems/verification/codigo.js';
+
+import {
+  verificarProprietariaMensagem
+} from '../utils/permissoes.js';
 
 export const nome = 'codigo';
 
@@ -17,9 +24,10 @@ export async function executar(message, argumentos = []) {
 
   const usosMaximos = Number(usosTexto);
 
-  const validadeDias = validadeTexto.toLowerCase() === 'permanente'
-    ? null
-    : Number(validadeTexto);
+  const validadeDias =
+    validadeTexto.toLowerCase() === 'permanente'
+      ? null
+      : Number(validadeTexto);
 
   if (
     !Number.isInteger(usosMaximos) ||
@@ -44,8 +52,10 @@ export async function executar(message, argumentos = []) {
     );
   }
 
+  let resultado;
+
   try {
-    const resultado = await gerarCodigo(
+    resultado = await gerarCodigo(
       message.guild.id,
       usosMaximos,
       validadeDias
@@ -56,11 +66,15 @@ export async function executar(message, argumentos = []) {
         color: 0x8B1E3F,
         title: 'DEVIL BOT — Código de acesso',
         description:
-          `Seu código foi gerado para o servidor **${message.guild.name}**.`,
+          `Código gerado para o servidor **${message.guild.name}**.`,
         fields: [
           {
             name: 'Código',
             value: `\`${resultado.codigo}\``
+          },
+          {
+            name: 'ID do código',
+            value: `\`${resultado.id}\``
           },
           {
             name: 'Usos máximos',
@@ -87,22 +101,38 @@ export async function executar(message, argumentos = []) {
     );
 
   } catch (erro) {
-    console.error('Erro ao gerar código:', erro);
+    console.error('Erro ao gerar ou enviar código:', erro);
 
-    if (erro.code === '23505') {
+    if (resultado?.id) {
+      try {
+        await revogarCodigo(
+          resultado.id,
+          message.guild.id
+        );
+      } catch (erroRevogacao) {
+        console.error(
+          'Erro ao revogar código não enviado:',
+          erroRevogacao
+        );
+      }
+    }
+
+    if (erro.code === 23505) {
       return message.reply(
         'Não foi possível gerar um código exclusivo. Tente novamente.'
       );
     }
 
-    if (erro.code === '50007') {
+    if (erro.code === 50007) {
       return message.reply(
-        'Não consegui enviar sua mensagem privada. Ative as mensagens diretas do servidor e tente novamente.'
+        'Não consegui enviar sua mensagem privada. O código foi revogado automaticamente. Ative suas mensagens diretas e tente novamente.'
       );
     }
 
     await message.reply(
-      'Ocorreu um erro ao gerar o código. Confira os registros do bot.'
+      resultado
+        ? 'O envio falhou e o código foi revogado automaticamente. Tente novamente.'
+        : 'Ocorreu um erro ao gerar o código. Confira os registros do bot.'
     );
   }
 }
