@@ -114,6 +114,7 @@ export async function enviarSolicitacao({
         destino: 'dm',
         solicitacaoId
       };
+
     } catch (erro) {
       if (
         erro.message ===
@@ -129,8 +130,25 @@ export async function enviarSolicitacao({
         components: []
       }).catch(() => {});
 
+      // Tenta encerrar a solicitação para não deixá-la pendente.
+      try {
+        await banco.query(
+          `UPDATE verificacoes
+           SET status = 'falha_envio',
+               atualizado_em = NOW()
+           WHERE id = $1
+             AND status = 'pendente'`,
+          [solicitacaoId]
+        );
+      } catch (erroBanco) {
+        console.error(
+          'Não foi possível encerrar a solicitação após falha no registro da DM:',
+          erroBanco
+        );
+      }
+
       throw new Error(
-        'A mensagem privada foi enviada, mas não foi possível registrar o envio no banco de dados.'
+        'A mensagem privada foi enviada, mas não foi possível registrar o envio no banco de dados. A solicitação foi encerrada quando possível.'
       );
     }
   }
