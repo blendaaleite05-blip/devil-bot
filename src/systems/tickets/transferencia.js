@@ -138,9 +138,17 @@ export async function processarTransferenciaTicket(interaction) {
 
   await interaction.deferReply({ ephemeral: true });
 
+  const jaTinhaAcesso =
+    interaction.channel.members.cache.has(novoResponsavelId);
+
+  let acessoAdicionadoAgora = false;
+  let transferenciaConcluida = false;
+
   try {
-    // O novo responsável precisa ter acesso ao tópico antes da transferência.
-    await interaction.channel.members.add(novoResponsavelId);
+    if (!jaTinhaAcesso) {
+      await interaction.channel.members.add(novoResponsavelId);
+      acessoAdicionadoAgora = true;
+    }
 
     const atualizado = await transferirTicket(
       ticket.id,
@@ -150,14 +158,21 @@ export async function processarTransferenciaTicket(interaction) {
     );
 
     if (!atualizado) {
+      if (acessoAdicionadoAgora) {
+        await interaction.channel.members.remove(
+          novoResponsavelId
+        ).catch(() => {});
+      }
+
       await interaction.editReply(
         'Não foi possível transferir: o ticket pode ter sido encerrado ou alterado por outra pessoa.'
       );
+
       return true;
     }
 
-    // A transferência já foi salva no banco.
-    // Uma falha ao publicar o aviso não desfaz a transferência.
+    transferenciaConcluida = true;
+
     let avisoPublicado = true;
 
     try {
@@ -178,6 +193,7 @@ export async function processarTransferenciaTicket(interaction) {
       });
     } catch (erroAviso) {
       avisoPublicado = false;
+
       console.error(
         '[TICKETS] Transferência salva, mas não foi possível publicar o aviso:',
         erroAviso
@@ -193,6 +209,12 @@ export async function processarTransferenciaTicket(interaction) {
     return true;
 
   } catch (erro) {
+    if (acessoAdicionadoAgora && !transferenciaConcluida) {
+      await interaction.channel.members.remove(
+        novoResponsavelId
+      ).catch(() => {});
+    }
+
     console.error(
       '[TICKETS] Erro ao transferir atendimento:',
       erro
