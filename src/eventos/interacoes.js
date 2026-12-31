@@ -21,6 +21,10 @@ import {
   processarPublicacaoEditor
 } from '../sistemas/verificação/editor/publicacao.js';
 
+import {
+  processarEdicaoEditor
+} from '../sistemas/verificação/editor/editar.js';
+
 export const nome = 'interactionCreate';
 
 export async function executar(interaction) {
@@ -33,6 +37,8 @@ export async function executar(interaction) {
       if (await processarFormatoEditor(interaction)) return;
 
       if (await processarPublicacaoEditor(interaction)) return;
+
+      if (await processarEdicaoEditor(interaction)) return;
 
       await processarInteracaoEditor(interaction);
       return;
