@@ -46,6 +46,24 @@ export async function criarCallTicket({
     }
   }
 
+  const bot = guild.members.me;
+
+  if (!bot) {
+    throw new Error(
+      'Não foi possível identificar o membro do bot no servidor.'
+    );
+  }
+
+  if (
+    !bot.permissions.has(
+      PermissionFlagsBits.ManageChannels
+    )
+  ) {
+    throw new Error(
+      'O bot precisa da permissão Gerenciar Canais.'
+    );
+  }
+
   const cargosSuporteIds = obterCargosSuporteIds(
     configuracao
   );
@@ -58,6 +76,21 @@ export async function criarCallTicket({
         PermissionFlagsBits.Connect
       ]
     },
+
+    // Permissões do próprio bot.
+
+    {
+      id: bot.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.Connect,
+        PermissionFlagsBits.Speak,
+        PermissionFlagsBits.ManageChannels
+      ]
+    },
+
+    // Permissões de quem abriu o ticket.
+
     {
       id: ticket.solicitante_id,
       allow: [
@@ -68,13 +101,16 @@ export async function criarCallTicket({
     }
   ];
 
+  // Permissões para todos os cargos de suporte.
+
   for (const cargoId of cargosSuporteIds) {
-    const cargo = guild.roles.cache.get(cargoId);
+    const cargo = await guild.roles.fetch(cargoId)
+      .catch(() => null);
 
     if (!cargo) continue;
 
     permissoes.push({
-      id: cargoId,
+      id: cargo.id,
       allow: [
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.Connect,
