@@ -1,10 +1,11 @@
 
 import { AttachmentBuilder } from 'discord.js';
 
-import { banco, } from '../../database/conexao.js';
+import { banco } from '../../database/conexao.js';
 
 import {
-  registrarTellonym
+  registrarTellonym,
+  obterDivisoriaTellonym
 } from './banco.js';
 
 import {
@@ -87,6 +88,8 @@ export async function publicarTellonym({
     canalDiscordId: canal.id
   });
 
+  let mensagemPublicacao;
+
   try {
     const arquivo = new AttachmentBuilder(imagem, {
       name: `tellonym-${publicacao.id}.png`
@@ -98,7 +101,7 @@ export async function publicarTellonym({
       configuracao
     });
 
-    const mensagem = await canal.send({
+    mensagemPublicacao = await canal.send({
       files: [arquivo],
       components: botoes,
       allowedMentions: {
@@ -110,15 +113,8 @@ export async function publicarTellonym({
       `UPDATE tellonym_publicacoes
        SET mensagem_discord_id = $1
        WHERE id = $2`,
-      [mensagem.id, publicacao.id]
+      [mensagemPublicacao.id, publicacao.id]
     );
-
-    return {
-      sucesso: true,
-      publicacaoId: publicacao.id,
-      mensagemId: mensagem.id,
-      canalId: canal.id
-    };
 
   } catch (erro) {
     await banco.query(
@@ -129,4 +125,39 @@ export async function publicarTellonym({
 
     throw erro;
   }
+
+  // Envia a barrinha ornamental em uma mensagem separada.
+  if (configuracao.divisoria?.ativada) {
+    try {
+      const divisoria = await obterDivisoriaTellonym(guild.id);
+
+      if (divisoria?.imagem) {
+        const arquivoDivisoria = new AttachmentBuilder(
+          divisoria.imagem,
+          {
+            name: divisoria.nome_arquivo || 'tellonym-barrinha.png'
+          }
+        );
+
+        await canal.send({
+          files: [arquivoDivisoria],
+          allowedMentions: {
+            parse: []
+          }
+        });
+      }
+    } catch (erro) {
+      console.error(
+        'A publicação foi enviada, mas houve um erro ao enviar a barrinha ornamental:',
+        erro
+      );
+    }
+  }
+
+  return {
+    sucesso: true,
+    publicacaoId: publicacao.id,
+    mensagemId: mensagemPublicacao.id,
+    canalId: canal.id
+  };
 }
