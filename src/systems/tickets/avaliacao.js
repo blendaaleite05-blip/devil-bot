@@ -395,3 +395,163 @@ export async function processarAvaliacaoTicket(interaction) {
     return true;
   }
 }
+
+export async function processarComentarioAvaliacao(interaction) {
+  if (!interaction.isModalSubmit()) {
+    return false;
+  }
+
+  const partes = interaction.customId.split(':');
+
+  if (
+    partes[0] !== 'ticket' ||
+    partes[1] !== 'comentario'
+  ) {
+    return false;
+  }
+
+  const ticketId = partes[2];
+  const nota = Number(partes[3]);
+
+  if (
+    !ticketId ||
+    !Number.isInteger(nota) ||
+    nota < 1 ||
+    nota > 5
+  ) {
+    await interaction.reply({
+      content: 'Essa avaliação não é válida.',
+      ephemeral: true
+    });
+
+    return true;
+  }
+
+  try {
+    const { ticket, guild } = await obterTicketDaAvaliacao(
+      ticketId,
+      interaction.user.id,
+      interaction.client
+    );
+
+    const configuracao = await obterConfiguracaoTickets(
+      guild.id
+    );
+
+    if (!configuracao.avaliacao.comentarioAtivo) {
+      await interaction.reply({
+        content: 'Os comentários estão desativados.',
+        ephemeral: true
+      });
+
+      return true;
+    }
+
+    const comentario = interaction.fields
+      .getTextInputValue('comentario')
+      .trim();
+
+    if (
+      configuracao.avaliacao.comentarioObrigatorio &&
+      !comentario
+    ) {
+      await interaction.reply({
+        content: 'Escreva um comentário antes de concluir.',
+        ephemeral: true
+      });
+
+      return true;
+    }
+
+    await concluirAvaliacao({
+      interaction,
+      ticket,
+      guild,
+      nota,
+      comentario: comentario || null
+    });
+
+    return true;
+
+  } catch (erro) {
+    console.error('Erro ao registrar comentário:', erro);
+
+    await interaction.reply({
+      content: erro.message ||
+        'Não foi possível registrar sua avaliação.',
+      ephemeral: true
+    }).catch(() => {});
+
+    return true;
+  }
+}
+
+export async function publicarAvaliacao({
+  guild,
+  ticket,
+  nota,
+  comentario = null
+}) {
+  const configuracao = await obterConfiguracaoTickets(
+    guild.id
+  );
+
+  const canalId = configuracao.canais.avaliacoesId;
+
+  if (!canalId) {
+    throw new Error(
+      'O canal de avaliações ainda não foi configurado.'
+    );
+  }
+
+  const canal = await guild.channels.fetch(canalId)
+    .catch(() => null);
+
+  if (
+    !canal ||
+    !canal.isTextBased() ||
+    !canal.isSendable()
+  ) {
+    throw new Error(
+      'O canal de avaliações não é válido.'
+    );
+  }
+
+  const responsavel = ticket.responsavel_id
+    ? `<@${ticket.responsavel_id}>`
+    : 'Sem responsável';
+
+  const linhas = [
+    `**${configuracao.avaliacao.mensagemPublicacao || 'Nova avaliação recebida'}**`,
+    '',
+    `**Pessoa atendida:** <@${ticket.solicitante_id}>`,
+    `**Responsável:** ${responsavel}`,
+    `**Assunto:** ${ticket.assunto_nome}`,
+    `**Ticket:** #${String(ticket.numero).padStart(3, '0')}`,
+    '',
+    `**Nota:** ${criarEstrelas(nota, configuracao)}`,
+    `**Avaliação:** ${nota}/5`
+  ];
+
+  if (comentario) {
+    linhas.push(
+      '',
+      '**Comentário:**',
+      comentario
+    );
+  }
+
+  return canal.send({
+    content: linhas.join('\n'),
+    allowedMentions: {
+      users: [
+        ticket.solicitante_id,
+        ...(ticket.responsavel_id
+          ? [ticket.responsavel_id]
+          : [])
+      ]
+    }
+  });
+}
+
+export { criarEstrelas };
