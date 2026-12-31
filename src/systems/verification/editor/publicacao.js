@@ -25,6 +25,18 @@ export async function processarPublicacaoEditor(interaction) {
     return false;
   }
 
+  const acao = interaction.customId.split(':')[1];
+
+  const acoesReconhecidas = [
+    'publicacao',
+    'selecionar_canal',
+    'confirmar_publicacao'
+  ];
+
+  if (!acoesReconhecidas.includes(acao)) {
+    return false;
+  }
+
   if (interaction.user.id !== config.ownerId) {
     await interaction.reply({
       content: 'Você não tem autorização para publicar este painel.',
@@ -34,8 +46,6 @@ export async function processarPublicacaoEditor(interaction) {
   }
 
   if (!interaction.guildId || !interaction.guild) return false;
-
-  const acao = interaction.customId.split(':')[1];
 
   // ABRIR SELETOR DE CANAL
   if (interaction.isButton() && acao === 'publicacao') {
@@ -83,18 +93,28 @@ export async function processarPublicacaoEditor(interaction) {
 
     const permissoes = canal.permissionsFor(interaction.client.user);
 
+    const permissaoEmbed =
+      await obterPainelVerificacao(interaction.guildId);
+
+    const precisaEmbed =
+      permissaoEmbed.formato === 'embed';
+
     if (
       !permissoes?.has(PermissionFlagsBits.ViewChannel) ||
-      !permissoes?.has(PermissionFlagsBits.SendMessages)
+      !permissoes?.has(PermissionFlagsBits.SendMessages) ||
+      (
+        precisaEmbed &&
+        !permissoes?.has(PermissionFlagsBits.EmbedLinks)
+      )
     ) {
       await interaction.update({
-        content: 'Não tenho permissão para visualizar e enviar mensagens nesse canal.',
+        content: 'Não tenho todas as permissões necessárias para publicar nesse canal.',
         components: []
       });
       return true;
     }
 
-    const cfg = await obterPainelVerificacao(interaction.guildId);
+    const cfg = permissaoEmbed;
 
     cfg.publicacao.canalId = canal.id;
 
@@ -154,12 +174,30 @@ export async function processarPublicacaoEditor(interaction) {
 
     if (
       !permissoes?.has(PermissionFlagsBits.ViewChannel) ||
-      !permissoes?.has(PermissionFlagsBits.SendMessages)
+      !permissoes?.has(PermissionFlagsBits.SendMessages) ||
+      (
+        cfg.formato === 'embed' &&
+        !permissoes?.has(PermissionFlagsBits.EmbedLinks)
+      )
     ) {
       await interaction.editReply(
-        'Não tenho permissão para publicar nesse canal.'
+        'Não tenho todas as permissões necessárias para publicar nesse canal.'
       );
       return true;
+    }
+
+    // EVITAR PUBLICAÇÃO DUPLICADA
+    if (cfg.publicacao.mensagemId && cfg.publicacao.canalId) {
+      const mensagemExistente = await canal.messages.fetch(
+        cfg.publicacao.mensagemId
+      ).catch(() => null);
+
+      if (mensagemExistente) {
+        await interaction.editReply(
+          `Já existe um painel registrado nesse canal: ${mensagemExistente.url}\n\nUtilize a opção **Editar painel publicado** para atualizar a mensagem existente.`
+        );
+        return true;
+      }
     }
 
     const painel = renderizarPainelVerificacao(cfg);
