@@ -13,16 +13,20 @@ import {
   processarRecursosEditor
 } from '../sistemas/verificação/editor/recursos.js';
 
+import {
+  processarFormatoEditor
+} from '../sistemas/verificação/editor/formato.js';
+
 export const nome = 'interactionCreate';
 
 export async function executar(interaction) {
   try {
     if (interaction.customId?.startsWith('verificacao_editor:')) {
-      const botoesProcessados = await processarBotoesEditor(interaction);
-      if (botoesProcessados) return;
+      if (await processarBotoesEditor(interaction)) return;
 
-      const recursosProcessados = await processarRecursosEditor(interaction);
-      if (recursosProcessados) return;
+      if (await processarRecursosEditor(interaction)) return;
+
+      if (await processarFormatoEditor(interaction)) return;
 
       await processarInteracaoEditor(interaction);
       return;
