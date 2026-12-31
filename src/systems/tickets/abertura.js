@@ -1,6 +1,7 @@
 
 import {
-  obterConfiguracaoTickets
+  obterConfiguracaoTickets,
+  obterCargosSuporteIds
 } from './configuracao.js';
 
 import {
@@ -71,9 +72,13 @@ export async function processarAberturaTicket(interaction) {
       return true;
     }
 
+    const cargosSuporteIds = obterCargosSuporteIds(
+      configuracao
+    );
+
     if (
       !configuracao.canais.ticketsId ||
-      !configuracao.suporte.cargoId
+      cargosSuporteIds.length === 0
     ) {
       await interaction.editReply(
         'A central ainda não foi configurada completamente. Avise a administração.'
@@ -82,13 +87,20 @@ export async function processarAberturaTicket(interaction) {
       return true;
     }
 
-    const cargoSuporte = await guild.roles.fetch(
-      configuracao.suporte.cargoId
-    ).catch(() => null);
+    const cargosValidos = [];
 
-    if (!cargoSuporte) {
+    for (const cargoId of cargosSuporteIds) {
+      const cargo = await guild.roles.fetch(cargoId)
+        .catch(() => null);
+
+      if (cargo) {
+        cargosValidos.push(cargo.id);
+      }
+    }
+
+    if (cargosValidos.length === 0) {
       await interaction.editReply(
-        'O cargo de suporte configurado não foi encontrado.'
+        'Nenhum dos cargos de suporte configurados foi encontrado.'
       );
 
       return true;
@@ -137,7 +149,7 @@ export async function processarAberturaTicket(interaction) {
       numero: ticket.numero,
       nomeSolicitante: membro.user.username,
       solicitanteId: interaction.user.id,
-      cargoSuporteId: cargoSuporte.id
+      cargosSuporteIds: cargosValidos
     });
 
     await registrarThreadTicket(
