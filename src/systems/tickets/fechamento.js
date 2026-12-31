@@ -1,3 +1,4 @@
+
 import {
   ModalBuilder,
   TextInputBuilder,
@@ -21,6 +22,10 @@ import {
 import {
   arquivarThreadTicket
 } from './threads.js';
+
+import {
+  enviarPedidoAvaliacao
+} from './avaliacao.js';
 
 export async function processarFechamentoTicket(interaction) {
   const ehBotao = interaction.isButton();
@@ -189,9 +194,33 @@ export async function processarFechamentoTicket(interaction) {
 
     await arquivarThreadTicket(thread);
 
-    await interaction.editReply(
-      `O ticket **#${String(ticket.numero).padStart(3, '0')}** foi encerrado e arquivado com sucesso.`
-    );
+    let avaliacaoEnviada = false;
+    let erroAvaliacao = false;
+
+    try {
+      avaliacaoEnviada = await enviarPedidoAvaliacao({
+        guild: interaction.guild,
+        ticket: fechado
+      });
+    } catch (erro) {
+      erroAvaliacao = true;
+
+      console.error(
+        'Não foi possível enviar a avaliação do ticket:',
+        erro
+      );
+    }
+
+    let mensagemFinal =
+      `O ticket **#${String(ticket.numero).padStart(3, '0')}** foi encerrado e arquivado com sucesso.`;
+
+    if (avaliacaoEnviada) {
+      mensagemFinal += '\nA solicitação de avaliação foi enviada por DM.';
+    } else if (erroAvaliacao) {
+      mensagemFinal += '\nNão foi possível enviar a avaliação por DM. O ticket foi encerrado normalmente.';
+    }
+
+    await interaction.editReply(mensagemFinal);
 
     return true;
 
