@@ -19,7 +19,7 @@ export function criarInterfaceVerificacao(configuracao) {
       '**Botões e recursos**\n' +
       'Personalização dos botões e ativação dos métodos de entrada.\n\n' +
       '**Publicação**\n' +
-      'Pré-visualização, rascunhos e atualização de painéis publicados.'
+      'Pré-visualização, publicação e atualização de painéis existentes.'
     )
     .addFields(
       {
@@ -88,6 +88,11 @@ export function criarInterfaceVerificacao(configuracao) {
       .setCustomId('verificacao_editor:publicacao')
       .setLabel('Publicação')
       .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('verificacao_editor:editar_link')
+      .setLabel('Editar painel publicado')
+      .setStyle(ButtonStyle.Primary),
 
     new ButtonBuilder()
       .setCustomId('verificacao_editor:salvar')
