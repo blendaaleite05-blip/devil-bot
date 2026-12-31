@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -20,7 +19,9 @@ function criarEmbed(configuracao) {
 
   const descricao = assuntos.length
     ? assuntos.map((assunto, indice) => {
-        const estado = assunto.ativo ? '🟢 Ativo' : '🔴 Inativo';
+        const estado = assunto.ativo
+          ? '🟢 Ativo'
+          : '🔴 Inativo';
 
         return (
           `**${indice + 1}. ${assunto.emoji || '🎫'} ${assunto.nome}**\n` +
@@ -71,6 +72,7 @@ export async function criarPainelAssuntosTickets(guildId) {
       .setLabel('Adicionar assunto')
       .setStyle(ButtonStyle.Success)
       .setDisabled(assuntos.length >= 25),
+
     new ButtonBuilder()
       .setCustomId('tickets:assuntos:voltar')
       .setLabel('Voltar')
@@ -154,18 +156,48 @@ function criarModalAssunto(tipo, assunto = null) {
   ];
 
   for (const campo of campos) {
+    const input = new TextInputBuilder()
+      .setCustomId(campo.id)
+      .setLabel(campo.label)
+      .setStyle(campo.estilo)
+      .setMaxLength(campo.max)
+      .setRequired(campo.obrigatorio !== false);
+
+    if (campo.valor) {
+      input.setValue(campo.valor);
+    }
+
     modal.addComponents(
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId(campo.id)
-          .setLabel(campo.label)
-          .setStyle(campo.estilo)
-          .setMaxLength(campo.max)
-          .setRequired(campo.obrigatorio !== false)
-          .setValue(campo.valor || '')
-      )
+      new ActionRowBuilder().addComponents(input)
     );
   }
+
+  return modal;
+}
+
+function criarModalMensagem(assunto) {
+  const modal = new ModalBuilder()
+    .setCustomId(
+      `tickets:assuntos:modal:mensagem:${assunto.id}`
+    )
+    .setTitle('Mensagem do atendimento');
+
+  const campo = new TextInputBuilder()
+    .setCustomId('mensagem')
+    .setLabel('Texto exibido ao abrir o ticket')
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder('Explique detalhadamente como podemos ajudar.')
+    .setMinLength(1)
+    .setMaxLength(2000)
+    .setRequired(true);
+
+  if (assunto.mensagem) {
+    campo.setValue(assunto.mensagem);
+  }
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(campo)
+  );
 
   return modal;
 }
@@ -188,183 +220,4 @@ function criarIdAssunto(nome, assuntos) {
   }
 
   return id;
-}
-
-export async function processarAssuntosTickets(interaction) {
-  if (!interaction.customId?.startsWith('tickets:assuntos:')) {
-    return false;
-  }
-
-  if (!interaction.guild) return true;
-
-  if (interaction.user.id !== process.env.OWNER_ID) {
-    await interaction.reply({
-      content: 'Somente a proprietária pode administrar os assuntos.',
-      ephemeral: true
-    });
-    return true;
-  }
-
-  const configuracao = await obterConfiguracaoTickets(
-    interaction.guild.id
-  );
-
-  if (interaction.isButton()) {
-    if (interaction.customId === 'tickets:assuntos:voltar') {
-      await interaction.reply({
-        content: 'Volte ao painel principal usando `d!tickets`.',
-        ephemeral: true
-      });
-      return true;
-    }
-
-    if (interaction.customId === 'tickets:assuntos:novo') {
-      if (configuracao.assuntos.length >= 25) {
-        await interaction.reply({
-          content: 'Você já atingiu o limite de 25 assuntos.',
-          ephemeral: true
-        });
-        return true;
-      }
-
-      await interaction.showModal(criarModalAssunto('novo'));
-      return true;
-    }
-  }
-
-  if (interaction.isStringSelectMenu()) {
-    const assuntoId = interaction.values[0];
-
-    const indice = configuracao.assuntos.findIndex(
-      item => item.id === assuntoId
-    );
-
-    if (indice === -1) {
-      await interaction.reply({
-        content: 'Esse assunto não foi encontrado.',
-        ephemeral: true
-      });
-      return true;
-    }
-
-    const assunto = configuracao.assuntos[indice];
-
-    if (interaction.customId === 'tickets:assuntos:editar') {
-      await interaction.showModal(
-        criarModalAssunto('editar', assunto)
-      );
-      return true;
-    }
-
-    if (interaction.customId === 'tickets:assuntos:alternar') {
-      assunto.ativo = !assunto.ativo;
-
-      await salvarConfiguracaoTickets(
-        interaction.guild.id,
-        configuracao
-      );
-
-      await interaction.update(
-        await criarPainelAssuntosTickets(interaction.guild.id)
-      );
-      return true;
-    }
-
-    if (interaction.customId === 'tickets:assuntos:excluir') {
-      configuracao.assuntos.splice(indice, 1);
-
-      await salvarConfiguracaoTickets(
-        interaction.guild.id,
-        configuracao
-      );
-
-      await interaction.update(
-        await criarPainelAssuntosTickets(interaction.guild.id)
-      );
-      return true;
-    }
-  }
-
-  if (interaction.isModalSubmit()) {
-    const partes = interaction.customId.split(':');
-    const editar = partes[3] === 'editar';
-    const assuntoId = editar ? partes[4] : null;
-
-    const nome = interaction.fields.getTextInputValue('nome').trim();
-    const descricao = interaction.fields.getTextInputValue('descricao').trim();
-    const emoji = interaction.fields.getTextInputValue('emoji').trim();
-    const titulo = interaction.fields.getTextInputValue('titulo').trim();
-    const cor = interaction.fields.getTextInputValue('cor').trim();
-
-    if (!nome || !descricao || !titulo) {
-      await interaction.reply({
-        content: 'Preencha os campos obrigatórios.',
-        ephemeral: true
-      });
-      return true;
-    }
-
-    if (!/^#[0-9A-Fa-f]{6}$/.test(cor)) {
-      await interaction.reply({
-        content: 'A cor precisa estar no formato hexadecimal, como #8B1E3F.',
-        ephemeral: true
-      });
-      return true;
-    }
-
-    if (editar) {
-      const assunto = configuracao.assuntos.find(
-        item => item.id === assuntoId
-      );
-
-      if (!assunto) {
-        await interaction.reply({
-          content: 'Esse assunto não foi encontrado.',
-          ephemeral: true
-        });
-        return true;
-      }
-
-      Object.assign(assunto, {
-        nome,
-        descricao,
-        emoji: emoji || null,
-        titulo,
-        cor
-      });
-    } else {
-      if (configuracao.assuntos.length >= 25) {
-        await interaction.reply({
-          content: 'Você já atingiu o limite de 25 assuntos.',
-          ephemeral: true
-        });
-        return true;
-      }
-
-      configuracao.assuntos.push({
-        id: criarIdAssunto(nome, configuracao.assuntos),
-        nome,
-        descricao,
-        emoji: emoji || null,
-        ativo: true,
-        titulo,
-        mensagem: 'Explique detalhadamente como podemos ajudar.',
-        cor
-      });
-    }
-
-    await salvarConfiguracaoTickets(
-      interaction.guild.id,
-      configuracao
-    );
-
-    await interaction.reply({
-      content: 'Assunto salvo! Quando quiser atualizar o menu público, publique novamente o painel de abertura.',
-      ephemeral: true
-    });
-
-    return true;
-  }
-
-  return true;
 }
