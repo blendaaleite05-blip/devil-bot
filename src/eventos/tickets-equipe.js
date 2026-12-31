@@ -2,7 +2,8 @@
 import { banco } from '../database/conexao.js';
 
 import {
-  obterConfiguracaoTickets
+  obterConfiguracaoTickets,
+  membroTemCargoSuporte
 } from '../systems/tickets/configuracao.js';
 
 export const nome = 'guildMemberUpdate';
@@ -13,16 +14,14 @@ export async function executar(membroAntigo, membroNovo) {
       membroNovo.guild.id
     );
 
-    const cargoSuporteId = configuracao.suporte.cargoId;
-
-    if (!cargoSuporteId) return;
-
-    const tinhaCargo = membroAntigo.roles.cache.has(
-      cargoSuporteId
+    const tinhaCargo = membroTemCargoSuporte(
+      membroAntigo,
+      configuracao
     );
 
-    const temCargo = membroNovo.roles.cache.has(
-      cargoSuporteId
+    const temCargo = membroTemCargoSuporte(
+      membroNovo,
+      configuracao
     );
 
     if (tinhaCargo === temCargo) return;
