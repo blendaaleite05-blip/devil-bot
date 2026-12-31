@@ -14,6 +14,10 @@ import {
   salvarConfiguracaoTickets
 } from './configuracao.js';
 
+import {
+  publicarPainelTickets
+} from './painel.js';
+
 function criarEmbed(configuracao) {
   const canalTickets = configuracao.canais.ticketsId
     ? `<#${configuracao.canais.ticketsId}>`
@@ -31,20 +35,24 @@ function criarEmbed(configuracao) {
     ? `<@&${configuracao.suporte.cargoId}>`
     : 'Não configurado';
 
+  const painelPublicado = configuracao.painel.mensagemId
+    ? '🟢 Publicado'
+    : '🔴 Ainda não publicado';
+
   return new EmbedBuilder()
     .setColor(configuracao.painel.cor || '#8B1E3F')
     .setTitle('DIABAS — CENTRAL DE TICKETS')
     .setDescription(
       'Configure o sistema de atendimento da comunidade diretamente por este painel.\n\n' +
-      `**Sistema:** ${configuracao.ativo ? '🟢 Ativado' : '🔴 Desativado'}\n\n` +
+      `**Sistema:** ${configuracao.ativo ? '🟢 Ativado' : '🔴 Desativado'}\n` +
+      `**Painel de abertura:** ${painelPublicado}\n\n` +
       '**CANAIS E CATEGORIA**\n' +
       `**Canal de tickets:** ${canalTickets}\n` +
       `**Categoria SUPORTE:** ${categoria}\n` +
       `**Canal de avaliações:** ${canalAvaliacoes}\n\n` +
       '**EQUIPE**\n' +
       `**Cargo de suporte:** ${cargoSuporte}\n\n` +
-      '**PRÓXIMA ETAPA**\n' +
-      'Depois de configurar esses campos, você poderá administrar os assuntos, mensagens, aparência, avaliações e demais recursos.'
+      'Use os seletores para configurar os canais e o cargo. Depois, publique o painel de abertura para que os membros possam criar seus atendimentos.'
     )
     .setFooter({
       text: 'DEVIL BOT • Administração de tickets'
@@ -57,27 +65,21 @@ export async function criarPainelAdministracaoTickets(guildId) {
   const seletorTickets = new ChannelSelectMenuBuilder()
     .setCustomId('tickets:admin:canal_tickets')
     .setPlaceholder('Selecionar canal de atendimento')
-    .setChannelTypes([
-      ChannelType.GuildText
-    ])
+    .setChannelTypes([ChannelType.GuildText])
     .setMinValues(1)
     .setMaxValues(1);
 
   const seletorCategoria = new ChannelSelectMenuBuilder()
     .setCustomId('tickets:admin:categoria')
     .setPlaceholder('Selecionar categoria SUPORTE')
-    .setChannelTypes([
-      ChannelType.GuildCategory
-    ])
+    .setChannelTypes([ChannelType.GuildCategory])
     .setMinValues(1)
     .setMaxValues(1);
 
   const seletorAvaliacoes = new ChannelSelectMenuBuilder()
     .setCustomId('tickets:admin:canal_avaliacoes')
     .setPlaceholder('Selecionar canal de avaliações')
-    .setChannelTypes([
-      ChannelType.GuildText
-    ])
+    .setChannelTypes([ChannelType.GuildText])
     .setMinValues(1)
     .setMaxValues(1);
 
@@ -90,21 +92,23 @@ export async function criarPainelAdministracaoTickets(guildId) {
   const botoes = new ActionRowBuilder()
     .addComponents(
       new ButtonBuilder()
+        .setCustomId('tickets:admin:publicar')
+        .setLabel('Publicar painel de abertura')
+        .setStyle(ButtonStyle.Success),
+      new ButtonBuilder()
         .setCustomId('tickets:admin:alternar')
         .setLabel(
-          configuracao.ativo
-            ? 'Desativar sistema'
-            : 'Ativar sistema'
+          configuracao.ativo ? 'Desativar sistema' : 'Ativar sistema'
         )
         .setStyle(
           configuracao.ativo
             ? ButtonStyle.Danger
-            : ButtonStyle.Success
+            : ButtonStyle.Primary
         ),
       new ButtonBuilder()
         .setCustomId('tickets:admin:atualizar')
         .setLabel('Atualizar painel')
-        .setStyle(ButtonStyle.Primary)
+        .setStyle(ButtonStyle.Secondary)
     );
 
   return {
@@ -124,16 +128,13 @@ export async function processarAdministracaoTickets(interaction) {
     return false;
   }
 
-  if (!interaction.guild) {
-    return true;
-  }
+  if (!interaction.guild) return true;
 
   if (interaction.user.id !== process.env.OWNER_ID) {
     await interaction.reply({
       content: 'Somente a proprietária pode administrar os tickets.',
       ephemeral: true
     });
-
     return true;
   }
 
@@ -153,7 +154,6 @@ export async function processarAdministracaoTickets(interaction) {
         content: 'Não consegui encontrar esse canal.',
         ephemeral: true
       });
-
       return true;
     }
 
@@ -163,7 +163,6 @@ export async function processarAdministracaoTickets(interaction) {
           content: 'Selecione um canal de texto normal.',
           ephemeral: true
         });
-
         return true;
       }
 
@@ -176,7 +175,6 @@ export async function processarAdministracaoTickets(interaction) {
           content: 'Selecione uma categoria válida.',
           ephemeral: true
         });
-
         return true;
       }
 
@@ -189,7 +187,6 @@ export async function processarAdministracaoTickets(interaction) {
           content: 'Selecione um canal de texto normal.',
           ephemeral: true
         });
-
         return true;
       }
 
@@ -202,9 +199,7 @@ export async function processarAdministracaoTickets(interaction) {
     );
 
     await interaction.update(
-      await criarPainelAdministracaoTickets(
-        interaction.guild.id
-      )
+      await criarPainelAdministracaoTickets(interaction.guild.id)
     );
 
     return true;
@@ -215,10 +210,8 @@ export async function processarAdministracaoTickets(interaction) {
       return true;
     }
 
-    const cargoId = interaction.values[0];
-
     const cargo = await interaction.guild.roles
-      .fetch(cargoId)
+      .fetch(interaction.values[0])
       .catch(() => null);
 
     if (!cargo || cargo.managed || cargo.id === interaction.guild.id) {
@@ -226,7 +219,6 @@ export async function processarAdministracaoTickets(interaction) {
         content: 'Selecione um cargo válido para a equipe de suporte.',
         ephemeral: true
       });
-
       return true;
     }
 
@@ -238,24 +230,49 @@ export async function processarAdministracaoTickets(interaction) {
     );
 
     await interaction.update(
-      await criarPainelAdministracaoTickets(
-        interaction.guild.id
-      )
+      await criarPainelAdministracaoTickets(interaction.guild.id)
     );
 
     return true;
   }
 
-  if (!interaction.isButton()) {
-    return true;
-  }
+  if (!interaction.isButton()) return true;
 
   if (interaction.customId === 'tickets:admin:atualizar') {
     await interaction.update(
-      await criarPainelAdministracaoTickets(
-        interaction.guild.id
-      )
+      await criarPainelAdministracaoTickets(interaction.guild.id)
     );
+    return true;
+  }
+
+  if (interaction.customId === 'tickets:admin:publicar') {
+    await interaction.deferReply({ ephemeral: true });
+
+    try {
+      const resultado = await publicarPainelTickets({
+        guild: interaction.guild,
+        configuracao
+      });
+
+      await salvarConfiguracaoTickets(
+        interaction.guild.id,
+        resultado.configuracao
+      );
+
+      await interaction.message.edit(
+        await criarPainelAdministracaoTickets(interaction.guild.id)
+      );
+
+      await interaction.editReply(
+        '🩸 Painel de abertura publicado ou atualizado com sucesso!'
+      );
+    } catch (erro) {
+      console.error('Erro ao publicar painel de tickets:', erro);
+
+      await interaction.editReply(
+        `Não foi possível publicar o painel: ${erro.message}`
+      );
+    }
 
     return true;
   }
@@ -280,14 +297,16 @@ export async function processarAdministracaoTickets(interaction) {
         faltando.push('cargo de suporte');
       }
 
+      if (!configuracao.painel.mensagemId) {
+        faltando.push('publicação do painel de abertura');
+      }
+
       if (faltando.length > 0) {
         await interaction.reply({
-          content:
-            'Antes de ativar o sistema, configure: ' +
+          content: 'Antes de ativar, configure: ' +
             faltando.join(', ') + '.',
           ephemeral: true
         });
-
         return true;
       }
     }
@@ -300,9 +319,7 @@ export async function processarAdministracaoTickets(interaction) {
     );
 
     await interaction.update(
-      await criarPainelAdministracaoTickets(
-        interaction.guild.id
-      )
+      await criarPainelAdministracaoTickets(interaction.guild.id)
     );
 
     return true;
