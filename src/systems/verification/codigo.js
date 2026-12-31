@@ -18,7 +18,7 @@ function gerarCodigoCurto() {
 
 function gerarHash(codigo) {
   return createHash('sha256')
-    .update(codigo.trim().toUpperCase())
+    .update(String(codigo).trim().toUpperCase())
     .digest('hex');
 }
 
@@ -39,22 +39,24 @@ export async function gerarCodigo(
 
   for (let tentativa = 0; tentativa < 5; tentativa++) {
     const codigo = gerarCodigoCurto();
-    const codigoHash = gerarHash(codigo);
 
     try {
       const resultado = await banco.query(
-        `INSERT INTO codigos_acesso
-          (codigo_hash, usos_maximos, expira_em)
-         VALUES (
-           $1,
-           $2,
-           CASE
-             WHEN $3::INTEGER IS NULL THEN NULL
-             ELSE NOW() + ($3::INTEGER * INTERVAL '1 day')
-           END
-         )
-         RETURNING id, usos_maximos, expira_em`,
-        [codigoHash, usosMaximos, validadeDias]
+        `INSERT INTO codigos_acesso (
+          codigo_hash,
+          usos_maximos,
+          expira_em
+        )
+        VALUES (
+          $1,
+          $2,
+          CASE
+            WHEN $3::INTEGER IS NULL THEN NULL
+            ELSE NOW() + ($3::INTEGER * INTERVAL '1 day')
+          END
+        )
+        RETURNING id, usos_maximos, expira_em`,
+        [gerarHash(codigo), usosMaximos, validadeDias]
       );
 
       return {
@@ -72,79 +74,84 @@ export async function gerarCodigo(
   throw new Error('Não foi possível gerar um código exclusivo.');
 }
 
+// Apenas confere o código. Não consome um uso.
 export async function validarCodigo(codigo) {
-  const codigoHash = gerarHash(codigo);
+  if (typeof codigo !== 'string' || !codigo.trim()) {
+    return { valido: false, motivo: 'Informe um código.' };
+  }
 
-  const conexao = await banco.connect();
+  const resultado = await banco.query(
+    `SELECT id, usos_maximos, usos_atuais, ativo, expira_em
+     FROM codigos_acesso
+     WHERE codigo_hash = $1
+     LIMIT 1`,
+    [gerarHash(codigo)]
+  );
 
-  try {
-    await conexao.query('BEGIN');
+  if (resultado.rows.length === 0) {
+    return { valido: false, motivo: 'Código inexistente.' };
+  }
 
-    const resultado = await conexao.query(
-      `SELECT * FROM codigos_acesso
-       WHERE codigo_hash = $1
-       FOR UPDATE`,
-      [codigoHash]
-    );
+  const registro = resultado.rows[0];
 
-    if (resultado.rows.length === 0) {
-      await conexao.query('ROLLBACK');
-      return { valido: false, motivo: 'Código inexistente.' };
-    }
+  if (!registro.ativo) {
+    return { valido: false, motivo: 'Código revogado ou utilizado.' };
+  }
 
-    const registro = resultado.rows[0];
-
-    if (!registro.ativo) {
-      await conexao.query('ROLLBACK');
-      return { valido: false, motivo: 'Código revogado ou utilizado.' };
-    }
-
-    if (
-      registro.expira_em &&
-      new Date(registro.expira_em) <= new Date()
-    ) {
-      await conexao.query(
-        `UPDATE codigos_acesso
-         SET ativo = FALSE
-         WHERE id = $1`,
-        [registro.id]
-      );
-
-      await conexao.query('COMMIT');
-
-      return { valido: false, motivo: 'Código expirado.' };
-    }
-
-    if (registro.usos_atuais >= registro.usos_maximos) {
-      await conexao.query('ROLLBACK');
-      return { valido: false, motivo: 'Limite de usos atingido.' };
-    }
-
-    await conexao.query(
+  if (
+    registro.expira_em &&
+    new Date(registro.expira_em) <= new Date()
+  ) {
+    await banco.query(
       `UPDATE codigos_acesso
-       SET usos_atuais = usos_atuais + 1,
-           ativo = CASE
-             WHEN usos_atuais + 1 >= usos_maximos
-             THEN FALSE
-             ELSE TRUE
-           END
+       SET ativo = FALSE
        WHERE id = $1`,
       [registro.id]
     );
 
-    await conexao.query('COMMIT');
-
-    return {
-      valido: true,
-      motivo: 'Código aceito.'
-    };
-
-  } catch (erro) {
-    await conexao.query('ROLLBACK');
-    throw erro;
-  } finally {
-    conexao.release();
+    return { valido: false, motivo: 'Código expirado.' };
   }
+
+  if (registro.usos_atuais >= registro.usos_maximos) {
+    return { valido: false, motivo: 'Limite de usos atingido.' };
+  }
+
+  return {
+    valido: true,
+    motivo: 'Código válido.',
+    codigoId: registro.id
+  };
+}
+
+// Consome um uso somente após a conclusão da verificação.
+export async function consumirCodigo(codigoId) {
+  const resultado = await banco.query(
+    `UPDATE codigos_acesso
+     SET usos_atuais = usos_atuais + 1,
+         ativo = CASE
+           WHEN usos_atuais + 1 >= usos_maximos
+           THEN FALSE
+           ELSE TRUE
+         END
+     WHERE id = $1
+       AND ativo = TRUE
+       AND usos_atuais < usos_maximos
+       AND (expira_em IS NULL OR expira_em > NOW())
+     RETURNING id, usos_atuais, usos_maximos`,
+    [codigoId]
+  );
+
+  if (resultado.rows.length === 0) {
+    return {
+      sucesso: false,
+      motivo: 'O código expirou, foi revogado ou atingiu o limite de usos.'
+    };
+  }
+
+  return {
+    sucesso: true,
+    ...resultado.rows[0]
+  };
 }
 
 export async function revogarCodigo(id) {
@@ -152,6 +159,7 @@ export async function revogarCodigo(id) {
     `UPDATE codigos_acesso
      SET ativo = FALSE
      WHERE id = $1
+       AND ativo = TRUE
      RETURNING id`,
     [id]
   );
