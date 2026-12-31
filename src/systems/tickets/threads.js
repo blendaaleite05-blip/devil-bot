@@ -1,3 +1,4 @@
+
 import { ChannelType } from 'discord.js';
 
 export async function criarThreadTicket({
@@ -5,7 +6,8 @@ export async function criarThreadTicket({
   canalPaiId,
   numero,
   nomeSolicitante,
-  solicitanteId
+  solicitanteId,
+  cargoSuporteId
 }) {
   const canalPai = await guild.channels.fetch(canalPaiId);
 
@@ -13,6 +15,17 @@ export async function criarThreadTicket({
     throw new Error(
       'O canal configurado para os tickets não é um canal de texto válido.'
     );
+  }
+
+  if (!cargoSuporteId) {
+    throw new Error('O cargo de suporte não foi configurado.');
+  }
+
+  const cargoSuporte = await guild.roles.fetch(cargoSuporteId)
+    .catch(() => null);
+
+  if (!cargoSuporte) {
+    throw new Error('O cargo de suporte não foi encontrado.');
   }
 
   const nomeLimpo = String(nomeSolicitante)
@@ -35,15 +48,27 @@ export async function criarThreadTicket({
   });
 
   try {
+    // Adiciona a pessoa que abriu o atendimento.
     await thread.members.add(solicitanteId);
 
+    // Busca os membros que possuem o cargo de suporte.
+    const membros = await guild.members.fetch();
+
+    const equipeSuporte = membros.filter(
+      membro => membro.roles.cache.has(cargoSuporteId)
+    );
+
+    // Adiciona individualmente a equipe ao tópico privado.
+    for (const membro of equipeSuporte.values()) {
+      await thread.members.add(membro.id);
+    }
+
     return thread;
+
   } catch (erro) {
-    try {
-      await thread.delete(
-        'Não foi possível adicionar o solicitante ao ticket.'
-      );
-    } catch {}
+    await thread.delete(
+      'Não foi possível configurar os participantes do ticket.'
+    ).catch(() => {});
 
     throw erro;
   }
