@@ -82,6 +82,10 @@ export async function prepararBancoTickets() {
 
       CREATE INDEX IF NOT EXISTS idx_devil_ticket_historico_ticket
         ON devil_ticket_historico (ticket_id, criado_em);
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_devil_ticket_um_aberto_por_pessoa
+        ON devil_tickets (guild_id, solicitante_id)
+        WHERE status = 'aberto';
     `);
 
     await conexao.query('COMMIT');
