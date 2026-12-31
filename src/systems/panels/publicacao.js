@@ -35,6 +35,24 @@ async function responder(interaction, conteudo) {
   return interaction.reply(resposta);
 }
 
+async function obterMembroBot(guild) {
+  return guild.members.me ?? await guild.members.fetchMe();
+}
+
+async function verificarPermissoes(canal, membroBot, precisaEnviar = true) {
+  const permissoes = canal.permissionsFor(membroBot);
+
+  if (
+    !permissoes?.has('ViewChannel') ||
+    !permissoes?.has('ReadMessageHistory') ||
+    (precisaEnviar && !permissoes?.has('SendMessages'))
+  ) {
+    throw new Error(
+      'O bot precisa de Ver canal, Ver histórico de mensagens e Enviar mensagens.'
+    );
+  }
+}
+
 async function publicarNoCanal(interaction, canalId) {
   const configuracao = await obterRascunhoPainel(
     interaction.guildId,
@@ -47,24 +65,48 @@ async function publicarNoCanal(interaction, canalId) {
     !canal ||
     ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(canal.type)
   ) {
-    await responder(interaction, 'Selecione um canal de texto ou de anúncios válido.');
-    return;
-  }
-
-  const permissao = canal.permissionsFor(interaction.guild.members.me);
-
-  if (
-    !permissao?.has('ViewChannel') ||
-    !permissao?.has('SendMessages')
-  ) {
     await responder(
       interaction,
-      'O bot precisa das permissões Ver canal e Enviar mensagens no canal escolhido.'
+      'Selecione um canal de texto ou de anúncios válido.'
     );
     return;
   }
 
-  const mensagem = await canal.send(renderizarPainel(configuracao));
+  const membroBot = await obterMembroBot(interaction.guild);
+
+  await verificarPermissoes(canal, membroBot);
+
+  const conteudo = renderizarPainel(configuracao);
+  let mensagem = null;
+
+  // Se já existe um painel registrado nesse mesmo canal,
+  // atualiza a mensagem em vez de publicar outra.
+  if (
+    configuracao.publicacao?.publicado &&
+    configuracao.publicacao.guildId === interaction.guildId &&
+    configuracao.publicacao.canalId === canal.id &&
+    configuracao.publicacao.mensagemId
+  ) {
+    try {
+      const existente = await canal.messages.fetch(
+        configuracao.publicacao.mensagemId
+      );
+
+      if (existente.author.id === interaction.client.user.id) {
+        mensagem = await existente.edit(conteudo);
+      }
+    } catch (erro) {
+      console.warn(
+        '[PAINÉIS] Não foi possível atualizar a publicação anterior:',
+        erro.message
+      );
+    }
+  }
+
+  // Se não encontrou a publicação anterior, cria uma nova.
+  if (!mensagem) {
+    mensagem = await canal.send(conteudo);
+  }
 
   configuracao.publicacao = {
     canalId: canal.id,
@@ -78,7 +120,7 @@ async function publicarNoCanal(interaction, canalId) {
 
   await responder(
     interaction,
-    `Painel publicado com sucesso em ${canal}!\n[Ver painel](${mensagem.url})`
+    `Painel ${mensagem.id === configuracao.publicacao.mensagemId ? 'publicado ou atualizado' : 'publicado'} com sucesso em ${canal}!\n[Ver painel](${mensagem.url})`
   );
 }
 
@@ -94,7 +136,7 @@ async function abrirSelecaoCanal(interaction) {
     .setMaxValues(1);
 
   await interaction.reply({
-    content: 'Em qual canal deseja publicar o painel?',
+    content: 'Em qual canal deseja publicar ou atualizar o painel?',
     components: [
       new ActionRowBuilder().addComponents(seletor)
     ],
@@ -134,7 +176,14 @@ async function atualizarPainelPorLink(interaction) {
     return;
   }
 
-  if (!['discord.com', 'www.discord.com', 'discordapp.com', 'www.discordapp.com'].includes(endereco.hostname)) {
+  const dominiosPermitidos = [
+    'discord.com',
+    'www.discord.com',
+    'discordapp.com',
+    'www.discordapp.com'
+  ];
+
+  if (!dominiosPermitidos.includes(endereco.hostname)) {
     await responder(interaction, 'Informe um link de mensagem do Discord.');
     return;
   }
@@ -142,41 +191,76 @@ async function atualizarPainelPorLink(interaction) {
   const partes = endereco.pathname.split('/').filter(Boolean);
 
   if (partes.length !== 4 || partes[0] !== 'channels') {
-    await responder(interaction, 'Não consegui identificar a mensagem nesse link.');
+    await responder(
+      interaction,
+      'Não consegui identificar a mensagem nesse link.'
+    );
     return;
   }
 
   const [, guildId, canalId, mensagemId] = partes;
 
   if (guildId !== interaction.guildId) {
-    await responder(interaction, 'A mensagem precisa pertencer a este servidor.');
+    await responder(
+      interaction,
+      'A mensagem precisa pertencer a este servidor.'
+    );
     return;
   }
 
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  await interaction.deferReply({
+    flags: MessageFlags.Ephemeral
+  });
 
   try {
-    const canal = await interaction.guild.channels.fetch(canalId);
-
-    if (!canal?.isTextBased() || !canal.messages) {
-      await interaction.editReply('O canal dessa mensagem não foi encontrado.');
-      return;
-    }
-
-    const mensagem = await canal.messages.fetch(mensagemId);
-
-    if (mensagem.author.id !== interaction.client.user.id) {
-      await interaction.editReply(
-        'Só posso atualizar mensagens publicadas pelo DEVIL BOT.'
-      );
-      return;
-    }
-
     const configuracao = await obterRascunhoPainel(
       interaction.guildId,
       interaction.user.id
     );
 
+    const publicacao = configuracao.publicacao;
+
+    // Impede que o link de uma mensagem aleatória do bot
+    // seja usado para sobrescrevê-la.
+    if (
+      !publicacao?.publicado ||
+      publicacao.guildId !== interaction.guildId ||
+      publicacao.canalId !== canalId ||
+      publicacao.mensagemId !== mensagemId
+    ) {
+      await interaction.editReply(
+        'Esse link não corresponde a um painel registrado neste rascunho. Abra o painel que deseja editar usando o rascunho responsável pela publicação.'
+      );
+      return;
+    }
+
+    const canal = await interaction.guild.channels.fetch(canalId);
+
+    if (
+      !canal?.isTextBased() ||
+      !canal.messages ||
+      !canal.permissionsFor
+    ) {
+      await interaction.editReply(
+        'O canal dessa mensagem não foi encontrado ou não é compatível.'
+      );
+      return;
+    }
+
+    const membroBot = await obterMembroBot(interaction.guild);
+
+    await verificarPermissoes(canal, membroBot);
+
+    const mensagem = await canal.messages.fetch(mensagemId);
+
+    if (mensagem.author.id !== interaction.client.user.id) {
+      await interaction.editReply(
+        'Essa mensagem não foi publicada pelo DEVIL BOT.'
+      );
+      return;
+    }
+
+    // Atualiza o conteúdo usando o rascunho salvo.
     await mensagem.edit(renderizarPainel(configuracao));
 
     configuracao.publicacao = {
@@ -190,13 +274,17 @@ async function atualizarPainelPorLink(interaction) {
     await salvarRascunhoPainel(configuracao);
 
     await interaction.editReply(
-      `Painel carregado e atualizado com sucesso!\n[Ver painel](${mensagem.url})`
+      `Painel atualizado com sucesso!\n[Ver painel](${mensagem.url})`
     );
+
   } catch (erro) {
-    console.error('Erro ao atualizar painel existente:', erro);
+    console.error(
+      '[PAINÉIS] Erro ao atualizar painel existente:',
+      erro
+    );
 
     await interaction.editReply(
-      'Não foi possível carregar essa mensagem. Verifique se ela existe e se o bot tem acesso ao canal.'
+      'Não foi possível atualizar essa mensagem. Confira se ela existe e se o bot tem acesso ao canal.'
     ).catch(() => {});
   }
 }
@@ -212,12 +300,18 @@ export async function processarInteracaoPublicacao(interaction) {
   }
 
   if (interaction.user.id !== config.ownerId) {
-    await responder(interaction, 'Você não tem autorização para publicar ou atualizar painéis.');
+    await responder(
+      interaction,
+      'Você não tem autorização para publicar ou atualizar painéis.'
+    );
     return true;
   }
 
   if (!interaction.guild || !interaction.guildId) {
-    await responder(interaction, 'Essa ação só pode ser utilizada dentro do servidor.');
+    await responder(
+      interaction,
+      'Essa ação só pode ser utilizada dentro do servidor.'
+    );
     return true;
   }
 
@@ -242,8 +336,15 @@ export async function processarInteracaoPublicacao(interaction) {
       interaction.isChannelSelectMenu() &&
       customId === 'painel_publicacao:selecionar_canal'
     ) {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await publicarNoCanal(interaction, interaction.values[0]);
+      await interaction.deferReply({
+        flags: MessageFlags.Ephemeral
+      });
+
+      await publicarNoCanal(
+        interaction,
+        interaction.values[0]
+      );
+
       return true;
     }
 
@@ -256,12 +357,18 @@ export async function processarInteracaoPublicacao(interaction) {
     }
 
     return false;
+
   } catch (erro) {
-    console.error('Erro na publicação do painel:', erro);
+    console.error(
+      '[PAINÉIS] Erro na publicação:',
+      erro
+    );
 
     await responder(
       interaction,
-      'Ocorreu um erro ao publicar ou atualizar o painel.'
+      erro.message?.includes('permissões')
+        ? erro.message
+        : 'Ocorreu um erro ao publicar ou atualizar o painel.'
     ).catch(() => {});
 
     return true;
