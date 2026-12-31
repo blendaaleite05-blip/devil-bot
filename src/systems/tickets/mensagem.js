@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -53,7 +54,7 @@ export async function enviarMensagemInicialTicket({
     })
     .setTimestamp();
 
-  const botoes = new ActionRowBuilder().addComponents(
+  const linha1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`ticket:assumir:${ticket.id}`)
       .setLabel('Assumir')
@@ -61,11 +62,19 @@ export async function enviarMensagemInicialTicket({
       .setStyle(ButtonStyle.Primary),
 
     new ButtonBuilder()
+      .setCustomId(`ticket:transferir:${ticket.id}`)
+      .setLabel('Transferir')
+      .setEmoji('🔄')
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
       .setCustomId(`ticket:adicionar:${ticket.id}`)
       .setLabel('Adicionar membro')
       .setEmoji('👤')
-      .setStyle(ButtonStyle.Secondary),
+      .setStyle(ButtonStyle.Secondary)
+  );
 
+  const linha2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`ticket:call:${ticket.id}`)
       .setLabel('Criar call')
@@ -92,7 +101,7 @@ export async function enviarMensagemInicialTicket({
   const mensagem = await thread.send({
     content: conteudo,
     embeds: [embed],
-    components: [botoes],
+    components: [linha1, linha2],
     allowedMentions: {
       users: [solicitante.id],
       roles: suporteId ? [suporteId] : []
