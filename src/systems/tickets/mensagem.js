@@ -40,6 +40,8 @@ export async function enviarMensagemInicialTicket({
     configuracao
   );
 
+  const atendimento = configuracao.atendimento || {};
+
   const descricao = [
     assunto.mensagem,
     '',
@@ -60,45 +62,71 @@ export async function enviarMensagemInicialTicket({
     })
     .setTimestamp();
 
-  const linha1 = new ActionRowBuilder().addComponents(
+  const botoes = [
     new ButtonBuilder()
       .setCustomId(`ticket:assumir:${ticket.id}`)
       .setLabel('Assumir')
       .setEmoji('🙋')
-      .setStyle(ButtonStyle.Primary),
+      .setStyle(ButtonStyle.Primary)
+  ];
 
-    new ButtonBuilder()
-      .setCustomId(`ticket:transferir:${ticket.id}`)
-      .setLabel('Transferir')
-      .setEmoji('🔄')
-      .setStyle(ButtonStyle.Secondary),
+  if (atendimento.permitirTransferir !== false) {
+    botoes.push(
+      new ButtonBuilder()
+        .setCustomId(`ticket:transferir:${ticket.id}`)
+        .setLabel('Transferir')
+        .setEmoji('🔄')
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
 
-    new ButtonBuilder()
-      .setCustomId(`ticket:adicionar:${ticket.id}`)
-      .setLabel('Adicionar membro')
-      .setEmoji('👤')
-      .setStyle(ButtonStyle.Secondary)
-  );
+  if (atendimento.permitirAdicionarMembro !== false) {
+    botoes.push(
+      new ButtonBuilder()
+        .setCustomId(`ticket:adicionar:${ticket.id}`)
+        .setLabel('Adicionar membro')
+        .setEmoji('👤')
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
 
-  const linha2 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`ticket:call:${ticket.id}`)
-      .setLabel('Criar call')
-      .setEmoji('🔊')
-      .setStyle(ButtonStyle.Secondary),
+  if (atendimento.permitirCriarCall !== false) {
+    botoes.push(
+      new ButtonBuilder()
+        .setCustomId(`ticket:call:${ticket.id}`)
+        .setLabel('Criar call')
+        .setEmoji('🔊')
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
 
-    new ButtonBuilder()
-      .setCustomId(`ticket:salvar:${ticket.id}`)
-      .setLabel('Salvar')
-      .setEmoji('📄')
-      .setStyle(ButtonStyle.Secondary),
+  if (atendimento.permitirSalvar !== false) {
+    botoes.push(
+      new ButtonBuilder()
+        .setCustomId(`ticket:salvar:${ticket.id}`)
+        .setLabel('Salvar')
+        .setEmoji('📄')
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
 
+  botoes.push(
     new ButtonBuilder()
       .setCustomId(`ticket:fechar:${ticket.id}`)
       .setLabel('Fechar')
       .setEmoji('🔒')
       .setStyle(ButtonStyle.Danger)
   );
+
+  const linhas = [];
+
+  for (let i = 0; i < botoes.length; i += 5) {
+    linhas.push(
+      new ActionRowBuilder().addComponents(
+        ...botoes.slice(i, i + 5)
+      )
+    );
+  }
 
   const mencoesSuporte = cargosSuporteIds.map(
     cargoId => `<@&${cargoId}>`
@@ -112,7 +140,7 @@ export async function enviarMensagemInicialTicket({
   const mensagem = await thread.send({
     content: conteudo,
     embeds: [embed],
-    components: [linha1, linha2],
+    components: linhas,
     allowedMentions: {
       users: [solicitante.id],
       roles: cargosSuporteIds
