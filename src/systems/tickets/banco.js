@@ -1,4 +1,3 @@
-
 import { banco } from '../../database/conexao.js';
 
 export async function prepararBancoTickets() {
@@ -68,6 +67,19 @@ export async function prepararBancoTickets() {
         criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS devil_ticket_edicoes (
+        id BIGSERIAL PRIMARY KEY,
+        ticket_id BIGINT NOT NULL
+          REFERENCES devil_tickets(id) ON DELETE CASCADE,
+        guild_id VARCHAR(20) NOT NULL,
+        thread_id VARCHAR(20) NOT NULL,
+        mensagem_id VARCHAR(20) NOT NULL,
+        autor_id VARCHAR(20) NOT NULL,
+        conteudo_anterior TEXT,
+        conteudo_novo TEXT,
+        editada_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
       CREATE INDEX IF NOT EXISTS idx_devil_tickets_solicitante
         ON devil_tickets (guild_id, solicitante_id, status);
 
@@ -82,6 +94,9 @@ export async function prepararBancoTickets() {
 
       CREATE INDEX IF NOT EXISTS idx_devil_ticket_historico_ticket
         ON devil_ticket_historico (ticket_id, criado_em);
+
+      CREATE INDEX IF NOT EXISTS idx_devil_ticket_edicoes_mensagem
+        ON devil_ticket_edicoes (ticket_id, mensagem_id, editada_em);
 
       CREATE UNIQUE INDEX IF NOT EXISTS idx_devil_ticket_um_aberto_por_pessoa
         ON devil_tickets (guild_id, solicitante_id)
