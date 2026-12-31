@@ -36,6 +36,7 @@ export async function processarResposta(interaction) {
   }
 
   let conexao;
+  let transacaoIniciada = false;
   let transacaoConfirmada = false;
   let cargoAdicionado = false;
   let membroDiscord = null;
@@ -49,43 +50,36 @@ export async function processarResposta(interaction) {
 
     conexao = await banco.connect();
 
-    const resultado = await conexao.query(
+    const resultadoInicial = await conexao.query(
       `SELECT *
        FROM verificacoes
-       WHERE id = $1
-       FOR UPDATE`,
+       WHERE id = $1`,
       [solicitacaoId]
     );
 
-    if (resultado.rows.length === 0) {
-      await responderAviso(
-        interaction,
-        'Essa solicitação não existe.'
-      );
-
+    if (resultadoInicial.rows.length === 0) {
+      await responderAviso(interaction, 'Essa solicitação não existe.');
       return true;
     }
 
-    const solicitacao = resultado.rows[0];
+    const inicial = resultadoInicial.rows[0];
 
-    guildId = solicitacao.guild_id;
-    discordId = solicitacao.solicitante_id;
+    guildId = inicial.guild_id;
+    discordId = inicial.solicitante_id;
 
-    if (solicitacao.metodo !== 'indicacao') {
+    if (inicial.metodo !== 'indicacao') {
       await responderAviso(
         interaction,
         'Essa solicitação não pertence ao sistema de indicação.'
       );
-
       return true;
     }
 
-    if (solicitacao.indicador_id !== interaction.user.id) {
+    if (inicial.indicador_id !== interaction.user.id) {
       await responderAviso(
         interaction,
         'Somente a pessoa responsável pela indicação pode responder.'
       );
-
       return true;
     }
 
@@ -97,41 +91,70 @@ export async function processarResposta(interaction) {
         interaction,
         'Essa solicitação pertence a outro servidor.'
       );
-
       return true;
     }
 
     if (
       !interaction.guildId &&
-      solicitacao.destino !== 'dm'
+      inicial.destino !== 'dm'
     ) {
       await responderAviso(
         interaction,
         'Essa solicitação não pode ser respondida por mensagem privada.'
       );
-
       return true;
     }
 
     if (
       interaction.guildId &&
-      solicitacao.destino === 'canal_privado' &&
-      interaction.channelId !== solicitacao.canal_id
+      inicial.destino === 'canal_privado' &&
+      interaction.channelId !== inicial.canal_id
     ) {
       await responderAviso(
         interaction,
         'Essa solicitação precisa ser respondida no canal correto.'
       );
-
       return true;
     }
 
+    if (acao === 'autorizar') {
+      await conexao.query(
+        `SELECT pg_advisory_lock(
+          hashtextextended($1, 0)
+        )`,
+        [`verificacao:${guildId}:${discordId}`]
+      );
+
+      bloqueioAdquirido = true;
+    }
+
+    await conexao.query('BEGIN');
+    transacaoIniciada = true;
+
+    // Consulta novamente depois do bloqueio, dentro da transação.
+    const resultadoAtual = await conexao.query(
+      `SELECT *
+       FROM verificacoes
+       WHERE id = $1
+         AND guild_id = $2
+       FOR UPDATE`,
+      [solicitacaoId, guildId]
+    );
+
+    if (resultadoAtual.rows.length === 0) {
+      throw new Error('A solicitação não foi encontrada.');
+    }
+
+    const solicitacao = resultadoAtual.rows[0];
+
     if (solicitacao.status !== 'pendente') {
+      await conexao.query('ROLLBACK');
+      transacaoIniciada = false;
+
       await responderAviso(
         interaction,
         'Essa solicitação já foi respondida ou encerrada.'
       );
-
       return true;
     }
 
@@ -139,8 +162,6 @@ export async function processarResposta(interaction) {
       solicitacao.expira_em &&
       new Date(solicitacao.expira_em) <= new Date()
     ) {
-      await conexao.query('BEGIN');
-
       await conexao.query(
         `UPDATE verificacoes
          SET status = 'expirada',
@@ -151,6 +172,7 @@ export async function processarResposta(interaction) {
       );
 
       await conexao.query('COMMIT');
+      transacaoIniciada = false;
       transacaoConfirmada = true;
 
       await interaction.editReply({
@@ -169,18 +191,6 @@ export async function processarResposta(interaction) {
     }
 
     if (acao === 'autorizar') {
-      // Mesmo bloqueio utilizado na verificação por código.
-      await conexao.query(
-        `SELECT pg_advisory_lock(
-          hashtextextended($1, 0)
-        )`,
-        [`verificacao:${guildId}:${discordId}`]
-      );
-
-      bloqueioAdquirido = true;
-
-      await conexao.query('BEGIN');
-
       const guild = await interaction.client.guilds.fetch(guildId);
 
       const configuracaoCargo = await obterConfiguracao(
@@ -246,8 +256,6 @@ export async function processarResposta(interaction) {
         DO UPDATE SET verificado = TRUE`,
         [discordId, guildId]
       );
-    } else {
-      await conexao.query('BEGIN');
     }
 
     const novoStatus = acao === 'autorizar'
@@ -271,6 +279,7 @@ export async function processarResposta(interaction) {
     );
 
     await conexao.query('COMMIT');
+    transacaoIniciada = false;
     transacaoConfirmada = true;
 
     await interaction.editReply({
@@ -295,19 +304,38 @@ export async function processarResposta(interaction) {
     return true;
 
   } catch (erro) {
-    if (conexao && !transacaoConfirmada) {
+    if (conexao && transacaoIniciada) {
       await conexao.query('ROLLBACK').catch(() => {});
+      transacaoIniciada = false;
+    }
 
-      if (cargoAdicionado && membroDiscord && cargoId) {
-        await membroDiscord.roles.remove(
-          cargoId,
-          'Reversão: falha ao registrar a aprovação no banco'
-        ).catch(remocaoErro => {
-          console.error(
-            'Não foi possível reverter o cargo:',
-            remocaoErro
+    if (
+      cargoAdicionado &&
+      membroDiscord &&
+      cargoId &&
+      conexao &&
+      !transacaoConfirmada
+    ) {
+      try {
+        const estado = await conexao.query(
+          `SELECT verificado
+           FROM membros
+           WHERE guild_id = $1
+             AND discord_id = $2`,
+          [guildId, discordId]
+        );
+
+        if (estado.rows[0]?.verificado !== true) {
+          await membroDiscord.roles.remove(
+            cargoId,
+            'Reversão: falha ao registrar a aprovação no banco'
           );
-        });
+        }
+      } catch (erroRemocao) {
+        console.error(
+          'Não foi possível verificar o estado ou reverter o cargo:',
+          erroRemocao
+        );
       }
     }
 
@@ -333,7 +361,10 @@ export async function processarResposta(interaction) {
         )`,
         [`verificacao:${guildId}:${discordId}`]
       ).catch(erro => {
-        console.error('Erro ao liberar bloqueio da indicação:', erro);
+        console.error(
+          'Erro ao liberar bloqueio da indicação:',
+          erro
+        );
       });
     }
 
