@@ -64,8 +64,8 @@ async function criarEmbed(guild, configuracao) {
     ? cargos.map(cargo => `<@&${cargo.id}>`).join('\n')
     : 'Nenhum cargo configurado';
 
-  const atendimento = configuracao.atendimento;
-  const avaliacao = configuracao.avaliacao;
+  const a = configuracao.atendimento;
+  const v = configuracao.avaliacao;
 
   return new EmbedBuilder()
     .setColor(configuracao.painel.cor || '#8B1E3F')
@@ -82,15 +82,15 @@ async function criarEmbed(guild, configuracao) {
       `${textoCargos}\n\n` +
       `**Assuntos cadastrados:** ${configuracao.assuntos.length}/25\n\n` +
       '**ATENDIMENTO**\n' +
-      `Adicionar membros: ${atendimento.permitirAdicionarMembro ? '🟢' : '🔴'}\n` +
-      `Criar call: ${atendimento.permitirCriarCall ? '🟢' : '🔴'}\n` +
-      `Salvar transcrição: ${atendimento.permitirSalvar ? '🟢' : '🔴'}\n` +
-      `Transferir: ${atendimento.permitirTransferir ? '🟢' : '🔴'}\n` +
-      `Reabrir: ${atendimento.permitirReabrir ? '🟢' : '🔴'}\n\n` +
+      `Adicionar membros: ${a.permitirAdicionarMembro ? '🟢' : '🔴'}\n` +
+      `Criar call: ${a.permitirCriarCall ? '🟢' : '🔴'}\n` +
+      `Salvar transcrição: ${a.permitirSalvar ? '🟢' : '🔴'}\n` +
+      `Transferir: ${a.permitirTransferir ? '🟢' : '🔴'}\n` +
+      `Reabrir: ${a.permitirReabrir ? '🟢' : '🔴'}\n\n` +
       '**AVALIAÇÕES**\n' +
-      `Sistema: ${avaliacao.ativa ? '🟢 Ativado' : '🔴 Desativado'}\n` +
-      `Comentários: ${avaliacao.comentarioAtivo ? '🟢 Ativados' : '🔴 Desativados'}\n` +
-      `Comentário obrigatório: ${avaliacao.comentarioObrigatorio ? '🟢 Sim' : '🔴 Não'}`
+      `Sistema: ${v.ativa ? '🟢 Ativado' : '🔴 Desativado'}\n` +
+      `Comentários: ${v.comentarioAtivo ? '🟢 Ativados' : '🔴 Desativados'}\n` +
+      `Comentário obrigatório: ${v.comentarioObrigatorio ? '🟢 Sim' : '🔴 Não'}`
     )
     .setFooter({
       text: 'DEVIL BOT • Administração de tickets'
@@ -160,7 +160,7 @@ async function criarPainelAtendimento(guild) {
   const config = await obterConfiguracaoTickets(guild.id);
   const a = config.atendimento;
 
-  const botoes = [
+  const opcoes = [
     ['adicionar', 'Adicionar membros', a.permitirAdicionarMembro],
     ['call', 'Criar call', a.permitirCriarCall],
     ['salvar', 'Salvar transcrição', a.permitirSalvar],
@@ -170,26 +170,28 @@ async function criarPainelAtendimento(guild) {
     ['mencionar', 'Mencionar suporte', a.mencionarSuporte]
   ];
 
-  const linhas = botoes.map(([id, nome, ativo]) =>
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`tickets:admin:toggle_atendimento:${id}`)
-        .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
-        .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
-    )
+  const botoes = opcoes.map(([id, nome, ativo]) =>
+    new ButtonBuilder()
+      .setCustomId(`tickets:admin:toggle_atendimento:${id}`)
+      .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
+      .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
   );
 
-  linhas.push(
+  const linhas = [
+    new ActionRowBuilder().addComponents(...botoes.slice(0, 5)),
     new ActionRowBuilder().addComponents(
+      ...botoes.slice(5),
       new ButtonBuilder()
         .setCustomId('tickets:admin:voltar')
         .setLabel('Voltar')
         .setStyle(ButtonStyle.Secondary)
     )
-  );
+  ];
 
   return {
-    content: '**CONFIGURAÇÕES DE ATENDIMENTO**\nSelecione uma opção para ativar ou desativar.',
+    content:
+      '**CONFIGURAÇÕES DE ATENDIMENTO**\n' +
+      'Selecione uma opção para ativar ou desativar.',
     embeds: [],
     components: linhas
   };
@@ -199,32 +201,17 @@ async function criarPainelAvaliacao(guild) {
   const config = await obterConfiguracaoTickets(guild.id);
   const a = config.avaliacao;
 
-  const botoes = [
+  const opcoes = [
     ['ativa', 'Sistema de avaliações', a.ativa],
     ['comentario', 'Permitir comentários', a.comentarioAtivo],
     ['obrigatorio', 'Exigir comentário', a.comentarioObrigatorio]
   ];
 
-  const linhas = botoes.map(([id, nome, ativo]) =>
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`tickets:admin:toggle_avaliacao:${id}`)
-        .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
-        .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
-    )
-  );
-
-  linhas.push(
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('tickets:admin:editar_textos_avaliacao')
-        .setLabel('Editar textos da avaliação')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId('tickets:admin:voltar')
-        .setLabel('Voltar')
-        .setStyle(ButtonStyle.Secondary)
-    )
+  const botoes = opcoes.map(([id, nome, ativo]) =>
+    new ButtonBuilder()
+      .setCustomId(`tickets:admin:toggle_avaliacao:${id}`)
+      .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
+      .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
   );
 
   return {
@@ -232,23 +219,35 @@ async function criarPainelAvaliacao(guild) {
       '**CONFIGURAÇÕES DE AVALIAÇÃO**\n' +
       'Personalize o funcionamento e os textos enviados aos membros.',
     embeds: [],
-    components: linhas
+    components: [
+      new ActionRowBuilder().addComponents(...botoes),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('tickets:admin:editar_textos_avaliacao')
+          .setLabel('Editar textos da avaliação')
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId('tickets:admin:voltar')
+          .setLabel('Voltar')
+          .setStyle(ButtonStyle.Secondary)
+      )
+    ]
   };
 }
 
 function criarModalTextosAvaliacao(config) {
-  const avaliacao = config.avaliacao;
+  const a = config.avaliacao;
 
   const modal = new ModalBuilder()
     .setCustomId('tickets:admin:salvar_textos_avaliacao')
     .setTitle('Personalizar avaliação');
 
   const campos = [
-    ['titulo', 'Título', avaliacao.titulo, 100],
-    ['descricao', 'Descrição', avaliacao.descricao, 400],
-    ['pergunta', 'Pergunta da avaliação', avaliacao.pergunta, 400],
-    ['agradecimento', 'Mensagem de agradecimento', avaliacao.mensagemAgradecimento, 400],
-    ['publicacao', 'Título da publicação no canal', avaliacao.mensagemPublicacao, 100]
+    ['titulo', 'Título', a.titulo, 100],
+    ['descricao', 'Descrição', a.descricao, 400],
+    ['pergunta', 'Pergunta da avaliação', a.pergunta, 400],
+    ['agradecimento', 'Mensagem de agradecimento', a.mensagemAgradecimento, 400],
+    ['publicacao', 'Título da publicação no canal', a.mensagemPublicacao, 100]
   ];
 
   for (const [id, nome, valor, limite] of campos) {
@@ -370,11 +369,7 @@ export async function processarAdministracaoTickets(interaction) {
     }
 
     await salvarConfiguracaoTickets(interaction.guild.id, config);
-
-    await interaction.update(
-      await criarPainelPrincipal(interaction.guild)
-    );
-
+    await interaction.update(await criarPainelPrincipal(interaction.guild));
     return true;
   }
 
@@ -405,41 +400,29 @@ export async function processarAdministracaoTickets(interaction) {
     config.suporte.cargoId = cargosValidos[0];
 
     await salvarConfiguracaoTickets(interaction.guild.id, config);
-
-    await interaction.update(
-      await criarPainelPrincipal(interaction.guild)
-    );
-
+    await interaction.update(await criarPainelPrincipal(interaction.guild));
     return true;
   }
 
   if (!interaction.isButton()) return true;
 
   if (id === 'tickets:admin:voltar') {
-    await interaction.update(
-      await criarPainelPrincipal(interaction.guild)
-    );
+    await interaction.update(await criarPainelPrincipal(interaction.guild));
     return true;
   }
 
   if (id === 'tickets:admin:atendimento') {
-    await interaction.update(
-      await criarPainelAtendimento(interaction.guild)
-    );
+    await interaction.update(await criarPainelAtendimento(interaction.guild));
     return true;
   }
 
   if (id === 'tickets:admin:avaliacao') {
-    await interaction.update(
-      await criarPainelAvaliacao(interaction.guild)
-    );
+    await interaction.update(await criarPainelAvaliacao(interaction.guild));
     return true;
   }
 
   if (id === 'tickets:admin:editar_textos_avaliacao') {
-    await interaction.showModal(
-      criarModalTextosAvaliacao(config)
-    );
+    await interaction.showModal(criarModalTextosAvaliacao(config));
     return true;
   }
 
@@ -457,18 +440,13 @@ export async function processarAdministracaoTickets(interaction) {
     };
 
     const propriedade = propriedades[opcao];
-
     if (!propriedade) return true;
 
     config.atendimento[propriedade] =
       !config.atendimento[propriedade];
 
     await salvarConfiguracaoTickets(interaction.guild.id, config);
-
-    await interaction.update(
-      await criarPainelAtendimento(interaction.guild)
-    );
-
+    await interaction.update(await criarPainelAtendimento(interaction.guild));
     return true;
   }
 
@@ -482,7 +460,6 @@ export async function processarAdministracaoTickets(interaction) {
     };
 
     const propriedade = propriedades[opcao];
-
     if (!propriedade) return true;
 
     config.avaliacao[propriedade] =
@@ -503,11 +480,7 @@ export async function processarAdministracaoTickets(interaction) {
     }
 
     await salvarConfiguracaoTickets(interaction.guild.id, config);
-
-    await interaction.update(
-      await criarPainelAvaliacao(interaction.guild)
-    );
-
+    await interaction.update(await criarPainelAvaliacao(interaction.guild));
     return true;
   }
 
@@ -520,9 +493,7 @@ export async function processarAdministracaoTickets(interaction) {
   }
 
   if (id === 'tickets:admin:atualizar') {
-    await interaction.update(
-      await criarPainelPrincipal(interaction.guild)
-    );
+    await interaction.update(await criarPainelPrincipal(interaction.guild));
     return true;
   }
 
@@ -549,7 +520,6 @@ export async function processarAdministracaoTickets(interaction) {
       );
     } catch (erro) {
       console.error('Erro ao publicar painel de tickets:', erro);
-
       await interaction.editReply(
         `Não foi possível publicar o painel: ${erro.message}`
       );
@@ -566,11 +536,7 @@ export async function processarAdministracaoTickets(interaction) {
       if (!config.canais.categoriaId) faltando.push('categoria SUPORTE');
       if (!config.canais.avaliacoesId) faltando.push('canal de avaliações');
 
-      const cargos = await obterCargosSuporte(
-        interaction.guild,
-        config
-      );
-
+      const cargos = await obterCargosSuporte(interaction.guild, config);
       if (!cargos.length) faltando.push('cargo de suporte');
       if (!config.painel.mensagemId) faltando.push('publicação do painel');
 
@@ -589,15 +555,8 @@ export async function processarAdministracaoTickets(interaction) {
 
     config.ativo = !config.ativo;
 
-    await salvarConfiguracaoTickets(
-      interaction.guild.id,
-      config
-    );
-
-    await interaction.update(
-      await criarPainelPrincipal(interaction.guild)
-    );
-
+    await salvarConfiguracaoTickets(interaction.guild.id, config);
+    await interaction.update(await criarPainelPrincipal(interaction.guild));
     return true;
   }
 
