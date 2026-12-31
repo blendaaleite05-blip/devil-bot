@@ -9,6 +9,26 @@ import {
   TextDisplayBuilder
 } from 'discord.js';
 
+function converterEmoji(valor) {
+  if (!valor || typeof valor !== 'string') {
+    return null;
+  }
+
+  const personalizado = valor.match(
+    /^<(?:(a)?:([A-Za-z0-9_]+):(\d+))>$/
+  );
+
+  if (personalizado) {
+    return {
+      animated: Boolean(personalizado[1]),
+      name: personalizado[2],
+      id: personalizado[3]
+    };
+  }
+
+  return valor;
+}
+
 export function construirPainelTellonym(configuracao) {
   const painel = configuracao.painel;
 
@@ -58,8 +78,12 @@ export function construirBotoesPublicacao({
     .setLabel(comentarios.textoBotaoComentar || 'Comentar')
     .setStyle(ButtonStyle.Danger);
 
-  if (comentarios.emojiBotaoComentar) {
-    botaoComentar.setEmoji(comentarios.emojiBotaoComentar);
+  const emojiComentar = converterEmoji(
+    comentarios.emojiBotaoComentar
+  );
+
+  if (emojiComentar) {
+    botaoComentar.setEmoji(emojiComentar);
   }
 
   const botaoVer = new ButtonBuilder()
@@ -69,8 +93,12 @@ export function construirBotoesPublicacao({
     )
     .setStyle(ButtonStyle.Secondary);
 
-  if (comentarios.emojiBotaoVer) {
-    botaoVer.setEmoji(comentarios.emojiBotaoVer);
+  const emojiVer = converterEmoji(
+    comentarios.emojiBotaoVer
+  );
+
+  if (emojiVer) {
+    botaoVer.setEmoji(emojiVer);
   }
 
   return [
