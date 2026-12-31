@@ -5,15 +5,98 @@ import {
   TextDisplayBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   MessageFlags
 } from 'discord.js';
 
+const estilos = {
+  primary: ButtonStyle.Primary,
+  secondary: ButtonStyle.Secondary,
+  success: ButtonStyle.Success,
+  danger: ButtonStyle.Danger
+};
+
+function aplicarEmoji(botao, emoji) {
+  if (!emoji) return botao;
+
+  const personalizado = emoji.match(
+    /^<(a?):([^:]+):(\d+)>$/
+  );
+
+  if (personalizado) {
+    botao.setEmoji({
+      animated: personalizado[1] === 'a',
+      name: personalizado[2],
+      id: personalizado[3]
+    });
+  } else {
+    botao.setEmoji(emoji);
+  }
+
+  return botao;
+}
+
+function criarBotoes(configuracao) {
+  const componentes = [];
+
+  if (
+    configuracao.recursos.permitirIndicacao &&
+    configuracao.botoes.indicacao.ativo
+  ) {
+    const dados = configuracao.botoes.indicacao;
+
+    const botao = new ButtonBuilder()
+      .setCustomId('verificacao:iniciar_indicacao')
+      .setLabel(dados.texto)
+      .setStyle(estilos[dados.estilo] || ButtonStyle.Primary);
+
+    aplicarEmoji(botao, dados.emoji);
+
+    componentes.push(botao);
+  }
+
+  if (
+    configuracao.recursos.permitirCodigo &&
+    configuracao.botoes.codigo.ativo
+  ) {
+    const dados = configuracao.botoes.codigo;
+
+    const botao = new ButtonBuilder()
+      .setCustomId('verificacao:iniciar_codigo')
+      .setLabel(dados.texto)
+      .setStyle(estilos[dados.estilo] || ButtonStyle.Secondary);
+
+    aplicarEmoji(botao, dados.emoji);
+
+    componentes.push(botao);
+  }
+
+  if (componentes.length === 0) return [];
+
+  const linhas = [];
+
+  for (let i = 0; i < componentes.length; i += 5) {
+    linhas.push(
+      new ActionRowBuilder().addComponents(
+        componentes.slice(i, i + 5)
+      )
+    );
+  }
+
+  return linhas;
+}
+
 export function renderizarPainelVerificacao(configuracao) {
   const aparencia = configuracao.aparencia;
+
   const cor = parseInt(
     aparencia.cor.replace('#', ''),
     16
   );
+
+  const botoes = criarBotoes(configuracao);
 
   if (configuracao.formato === 'embed') {
     const embed = new EmbedBuilder()
@@ -45,7 +128,7 @@ export function renderizarPainelVerificacao(configuracao) {
 
     return {
       embeds: [embed],
-      components: []
+      components: botoes
     };
   }
 
@@ -114,6 +197,10 @@ export function renderizarPainelVerificacao(configuracao) {
         `-# ${aparencia.rodape.texto}`
       )
     );
+  }
+
+  if (botoes.length > 0) {
+    container.addActionRowComponents(...botoes);
   }
 
   return {
