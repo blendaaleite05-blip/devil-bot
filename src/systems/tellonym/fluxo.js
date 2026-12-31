@@ -18,7 +18,8 @@ import {
 
 import {
   construirFormularioComentario,
-  publicarComentarioTellonym
+  publicarComentarioTellonym,
+  obterOuCriarThreadTellonym
 } from './comentarios.js';
 
 import {
@@ -73,9 +74,7 @@ async function iniciarEnvio(interaction) {
     );
   }
 
-  const chave = criarChave(interaction);
-
-  enviosPendentes.set(chave, {
+  enviosPendentes.set(criarChave(interaction), {
     destinatarios: [],
     iniciadoEm: Date.now()
   });
@@ -118,8 +117,7 @@ async function selecionarDestinatarios(interaction) {
 }
 
 async function continuarEnvio(interaction) {
-  const chave = criarChave(interaction);
-  const envio = enviosPendentes.get(chave);
+  const envio = enviosPendentes.get(criarChave(interaction));
 
   if (!envio) {
     return responderErro(
@@ -316,34 +314,26 @@ async function visualizarComentarios(interaction) {
       });
     }
 
-    const canal = await interaction.guild.channels.fetch(
-      publicacao.canal_discord_id
-    );
-
-    if (!canal || !canal.isTextBased()) {
+    if (
+      String(publicacao.guild_id) !==
+      String(interaction.guild.id)
+    ) {
       return interaction.editReply({
-        content: 'O canal dessa publicação não está disponível.'
+        content: 'Essa publicação não pertence a este servidor.'
       });
     }
 
-    const mensagem = await canal.messages.fetch(
-      publicacao.mensagem_discord_id
-    );
-
-    const thread = mensagem.thread;
-
-    if (!thread || publicacao.quantidade_comentarios === 0) {
-      return interaction.editReply({
-        content: 'Essa publicação ainda não recebeu comentários.'
-      });
-    }
+    const { thread } = await obterOuCriarThreadTellonym({
+      guild: interaction.guild,
+      publicacao
+    });
 
     const link = `https://discord.com/channels/${interaction.guild.id}/${thread.id}`;
 
     await interaction.editReply({
       content:
         `🩸 **Comentários da publicação #${publicacaoId}**\n` +
-        `Total registrado: **${publicacao.quantidade_comentarios}**\n\n` +
+        `Total registrado: **${publicacao.quantidade_comentarios || 0}**\n\n` +
         `Acesse a conversa pública por aqui: ${link}`
     });
 
@@ -362,8 +352,7 @@ async function enviarComentario(interaction) {
   });
 
   try {
-    const partes = interaction.customId.split(':');
-    const publicacaoId = partes[2];
+    const publicacaoId = interaction.customId.split(':')[2];
 
     const configuracao = await obterConfiguracaoCompletaTellonym(
       interaction.guild.id
@@ -480,7 +469,7 @@ export async function processarInteracaoTellonym(interaction) {
 
     if (
       interaction.isModalSubmit() &&
-      id.startsWith('tellonym:comentar:')
+      id.startsWith('tellonym:form_comentario:')
     ) {
       await enviarComentario(interaction);
       return true;
