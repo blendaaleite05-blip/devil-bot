@@ -12,9 +12,7 @@ function gerarCodigoCurto() {
   let codigo = '';
 
   for (let i = 0; i < 6; i++) {
-    codigo += CARACTERES[
-      randomInt(0, CARACTERES.length)
-    ];
+    codigo += CARACTERES[randomInt(0, CARACTERES.length)];
   }
 
   return codigo;
@@ -26,10 +24,19 @@ function gerarHash(codigo) {
     .digest('hex');
 }
 
+function validarServidor(guildId) {
+  if (typeof guildId !== 'string' || !/^\d{17,20}$/.test(guildId)) {
+    throw new Error('Servidor inválido.');
+  }
+}
+
 export async function gerarCodigo(
+  guildId,
   usosMaximos = 1,
   validadeDias = 7
 ) {
+  validarServidor(guildId);
+
   if (!Number.isInteger(usosMaximos) || usosMaximos < 1) {
     throw new Error('O limite de usos precisa ser maior que zero.');
   }
@@ -48,24 +55,32 @@ export async function gerarCodigo(
       const resultado = await banco.query(
         `INSERT INTO codigos_acesso (
           codigo_hash,
+          guild_id,
           usos_maximos,
           expira_em
         )
         VALUES (
           $1,
           $2,
+          $3,
           CASE
-            WHEN $3::INTEGER IS NULL THEN NULL
-            ELSE NOW() + ($3::INTEGER * INTERVAL '1 day')
+            WHEN $4::INTEGER IS NULL THEN NULL
+            ELSE NOW() + ($4::INTEGER * INTERVAL '1 day')
           END
         )
         RETURNING id, usos_maximos, expira_em`,
-        [gerarHash(codigo), usosMaximos, validadeDias]
+        [
+          gerarHash(codigo),
+          guildId,
+          usosMaximos,
+          validadeDias
+        ]
       );
 
       return {
         codigo,
         id: resultado.rows[0].id,
+        guildId,
         usosMaximos: resultado.rows[0].usos_maximos,
         expiraEm: resultado.rows[0].expira_em
       };
@@ -79,7 +94,9 @@ export async function gerarCodigo(
   throw new Error('Não foi possível gerar um código exclusivo.');
 }
 
-export async function validarCodigo(codigo) {
+export async function validarCodigo(codigo, guildId) {
+  validarServidor(guildId);
+
   if (typeof codigo !== 'string' || !codigo.trim()) {
     return {
       valido: false,
@@ -91,14 +108,15 @@ export async function validarCodigo(codigo) {
     `SELECT id, usos_maximos, usos_atuais, ativo, expira_em
      FROM codigos_acesso
      WHERE codigo_hash = $1
+       AND guild_id = $2
      LIMIT 1`,
-    [gerarHash(codigo)]
+    [gerarHash(codigo), guildId]
   );
 
   if (resultado.rows.length === 0) {
     return {
       valido: false,
-      motivo: 'Código inexistente.'
+      motivo: 'Código inexistente ou não pertence a este servidor.'
     };
   }
 
@@ -118,8 +136,9 @@ export async function validarCodigo(codigo) {
     await banco.query(
       `UPDATE codigos_acesso
        SET ativo = FALSE
-       WHERE id = $1`,
-      [registro.id]
+       WHERE id = $1
+         AND guild_id = $2`,
+      [registro.id, guildId]
     );
 
     return {
@@ -150,6 +169,12 @@ export async function concluirVerificacaoComCodigo(
   guildId,
   discordId
 ) {
+  validarServidor(guildId);
+
+  if (typeof discordId !== 'string' || !/^\d{17,20}$/.test(discordId)) {
+    throw new Error('Membro inválido.');
+  }
+
   const conexao = await banco.connect();
   let transacaoAberta = false;
 
@@ -158,15 +183,16 @@ export async function concluirVerificacaoComCodigo(
     transacaoAberta = true;
 
     const consulta = await conexao.query(
-      `SELECT id, usos_maximos, usos_atuais, ativo, expira_em
+      `SELECT id, guild_id, usos_maximos, usos_atuais, ativo, expira_em
        FROM codigos_acesso
        WHERE id = $1
+         AND guild_id = $2
        FOR UPDATE`,
-      [codigoId]
+      [codigoId, guildId]
     );
 
     if (consulta.rows.length === 0) {
-      throw new Error('Código não encontrado.');
+      throw new Error('Código não encontrado neste servidor.');
     }
 
     const codigo = consulta.rows[0];
@@ -182,8 +208,9 @@ export async function concluirVerificacaoComCodigo(
       await conexao.query(
         `UPDATE codigos_acesso
          SET ativo = FALSE
-         WHERE id = $1`,
-        [codigoId]
+         WHERE id = $1
+           AND guild_id = $2`,
+        [codigoId, guildId]
       );
 
       await conexao.query('COMMIT');
@@ -207,8 +234,9 @@ export async function concluirVerificacaoComCodigo(
              THEN FALSE
              ELSE TRUE
            END
-       WHERE id = $1`,
-      [codigoId]
+       WHERE id = $1
+         AND guild_id = $2`,
+      [codigoId, guildId]
     );
 
     await conexao.query(
@@ -254,7 +282,9 @@ export async function concluirVerificacaoComCodigo(
   }
 }
 
-export async function consumirCodigo(codigoId) {
+export async function consumirCodigo(codigoId, guildId) {
+  validarServidor(guildId);
+
   const resultado = await banco.query(
     `UPDATE codigos_acesso
      SET usos_atuais = usos_atuais + 1,
@@ -264,11 +294,12 @@ export async function consumirCodigo(codigoId) {
            ELSE TRUE
          END
      WHERE id = $1
+       AND guild_id = $2
        AND ativo = TRUE
        AND usos_atuais < usos_maximos
        AND (expira_em IS NULL OR expira_em > NOW())
      RETURNING id, usos_atuais, usos_maximos`,
-    [codigoId]
+    [codigoId, guildId]
   );
 
   if (resultado.rows.length === 0) {
@@ -284,14 +315,17 @@ export async function consumirCodigo(codigoId) {
   };
 }
 
-export async function revogarCodigo(id) {
+export async function revogarCodigo(id, guildId) {
+  validarServidor(guildId);
+
   const resultado = await banco.query(
     `UPDATE codigos_acesso
      SET ativo = FALSE
      WHERE id = $1
+       AND guild_id = $2
        AND ativo = TRUE
      RETURNING id`,
-    [id]
+    [id, guildId]
   );
 
   return resultado.rowCount > 0;
