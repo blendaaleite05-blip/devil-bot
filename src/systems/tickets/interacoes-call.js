@@ -9,10 +9,6 @@ import {
 } from './configuracao.js';
 
 import {
-  registrarHistorico
-} from './operacoes.js';
-
-import {
   criarCallTicket
 } from './call.js';
 
@@ -32,12 +28,14 @@ export async function processarCallTicket(interaction) {
     return false;
   }
 
-  if (!interaction.guild) {
+  if (
+    !interaction.guild ||
+    !interaction.channel?.isThread()
+  ) {
     await interaction.reply({
-      content: 'Essa ação só funciona dentro do servidor.',
+      content: 'A criação da call precisa ser feita dentro do tópico do ticket.',
       ephemeral: true
     });
-
     return true;
   }
 
@@ -51,6 +49,7 @@ export async function processarCallTicket(interaction) {
 
   try {
     const guild = interaction.guild;
+    const ticketId = partes[2];
 
     const configuracao = await obterConfiguracaoTickets(
       guild.id
@@ -63,30 +62,36 @@ export async function processarCallTicket(interaction) {
       await interaction.editReply(
         'A criação de calls está desativada.'
       );
-
       return true;
     }
 
-    const ehSolicitanteInicial = await banco.query(
-      `SELECT solicitante_id
+    const ticketInicial = await banco.query(
+      `SELECT *
        FROM devil_tickets
        WHERE id = $1
-         AND guild_id = $2`,
-      [partes[2], guild.id]
+         AND guild_id = $2
+         AND thread_id = $3`,
+      [ticketId, guild.id, interaction.channelId]
     );
 
-    const ticketInicial = ehSolicitanteInicial.rows[0];
+    const registroInicial = ticketInicial.rows[0];
 
-    if (!ticketInicial) {
+    if (!registroInicial) {
       await interaction.editReply(
-        'Este ticket não existe.'
+        'Este botão não pertence a um ticket válido.'
       );
+      return true;
+    }
 
+    if (registroInicial.status !== 'aberto') {
+      await interaction.editReply(
+        'Este ticket já foi encerrado.'
+      );
       return true;
     }
 
     const ehSolicitante =
-      interaction.user.id === ticketInicial.solicitante_id;
+      interaction.user.id === registroInicial.solicitante_id;
 
     const ehProprietaria =
       interaction.user.id === process.env.OWNER_ID;
@@ -95,21 +100,19 @@ export async function processarCallTicket(interaction) {
       await interaction.editReply(
         'Somente a proprietária ou quem abriu o ticket pode criar a call.'
       );
-
       return true;
     }
 
-    const permissaoBot = guild.members.me?.permissions;
+    const bot = guild.members.me ?? await guild.members.fetchMe();
 
     if (
-      !permissaoBot?.has(
+      !bot.permissions.has(
         PermissionFlagsBits.ManageChannels
       )
     ) {
       await interaction.editReply(
         'Preciso da permissão Gerenciar Canais para criar a call.'
       );
-
       return true;
     }
 
@@ -118,15 +121,14 @@ export async function processarCallTicket(interaction) {
     await conexao.query('BEGIN');
     transacaoIniciada = true;
 
-    // Bloqueia o registro para impedir duas criações simultâneas.
-
     const resultadoTicket = await conexao.query(
       `SELECT *
        FROM devil_tickets
        WHERE id = $1
          AND guild_id = $2
+         AND thread_id = $3
        FOR UPDATE`,
-      [partes[2], guild.id]
+      [ticketId, guild.id, interaction.channelId]
     );
 
     const ticket = resultadoTicket.rows[0];
@@ -138,7 +140,6 @@ export async function processarCallTicket(interaction) {
       await interaction.editReply(
         'Este ticket não existe ou já foi encerrado.'
       );
-
       return true;
     }
 
@@ -157,25 +158,21 @@ export async function processarCallTicket(interaction) {
       await interaction.editReply(
         `A call deste atendimento já existe: <#${canalExistente.id}>`
       );
-
       return true;
     }
-
-    // Remove referência antiga caso a call tenha sido apagada.
 
     if (ticket.canal_voz_id) {
       await conexao.query(
         `UPDATE devil_tickets
          SET canal_voz_id = NULL,
              atualizado_em = NOW()
-         WHERE id = $1`,
-        [ticket.id]
+         WHERE id = $1
+           AND guild_id = $2`,
+        [ticket.id, guild.id]
       );
 
       ticket.canal_voz_id = null;
     }
-
-    // Cria somente uma call enquanto o registro está bloqueado.
 
     const resultado = await criarCallTicket({
       guild,
@@ -191,8 +188,9 @@ export async function processarCallTicket(interaction) {
       `UPDATE devil_tickets
        SET canal_voz_id = $2,
            atualizado_em = NOW()
-       WHERE id = $1`,
-      [ticket.id, resultado.canal.id]
+       WHERE id = $1
+         AND guild_id = $3`,
+      [ticket.id, resultado.canal.id, guild.id]
     );
 
     if (resultado.criado) {
@@ -252,28 +250,29 @@ export async function processarCallTicket(interaction) {
     return true;
 
   } catch (erro) {
-    console.error('Erro ao criar call do ticket:', erro);
+    console.error(
+      '[TICKETS] Erro ao criar call do ticket:',
+      erro
+    );
 
     if (transacaoIniciada && conexao) {
       await conexao.query('ROLLBACK').catch(() => {});
       transacaoIniciada = false;
     }
 
-    // Se o banco falhar depois da criação, remove a sala órfã.
-
     if (canalCriado) {
       await canalCriado.delete(
         'Limpeza de call criada sem registro confirmado no banco'
       ).catch(erroLimpeza => {
         console.error(
-          'Não foi possível remover a call órfã:',
+          '[TICKETS] Não foi possível remover a call órfã:',
           erroLimpeza
         );
       });
     }
 
     await interaction.editReply(
-      'Não foi possível criar a call. Nenhuma criação foi confirmada; tente novamente.'
+      'Não foi possível criar a call. Tente novamente e, se o erro continuar, verifique as permissões do bot.'
     ).catch(() => {});
 
     return true;
