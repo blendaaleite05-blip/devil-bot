@@ -60,7 +60,15 @@ export async function executar(message, argumentos = []) {
       usosMaximos,
       validadeDias
     );
+  } catch (erro) {
+    console.error('Erro ao gerar código:', erro);
 
+    return message.reply(
+      'Não foi possível gerar o código. Confira os registros do bot.'
+    );
+  }
+
+  try {
     await message.author.send({
       embeds: [{
         color: 0x8B1E3F,
@@ -95,44 +103,24 @@ export async function executar(message, argumentos = []) {
         timestamp: new Date().toISOString()
       }]
     });
-
-    await message.reply(
-      'Código gerado e enviado para sua mensagem privada.'
-    );
-
   } catch (erro) {
-    console.error('Erro ao gerar ou enviar código:', erro);
+    console.error('Erro ao enviar código por DM:', erro);
 
-    if (resultado?.id) {
-      try {
-        await revogarCodigo(
-          resultado.id,
-          message.guild.id
-        );
-      } catch (erroRevogacao) {
-        console.error(
-          'Erro ao revogar código não enviado:',
-          erroRevogacao
-        );
-      }
-    }
-
-    if (erro.code === 23505) {
-      return message.reply(
-        'Não foi possível gerar um código exclusivo. Tente novamente.'
+    try {
+      await revogarCodigo(
+        resultado.id,
+        message.guild.id
       );
+    } catch (erroRevogacao) {
+      console.error('Erro ao revogar código não enviado:', erroRevogacao);
     }
 
-    if (erro.code === 50007) {
-      return message.reply(
-        'Não consegui enviar sua mensagem privada. O código foi revogado automaticamente. Ative suas mensagens diretas e tente novamente.'
-      );
-    }
-
-    await message.reply(
-      resultado
-        ? 'O envio falhou e o código foi revogado automaticamente. Tente novamente.'
-        : 'Ocorreu um erro ao gerar o código. Confira os registros do bot.'
+    return message.reply(
+      'Não consegui enviar sua mensagem privada. O código foi revogado automaticamente. Ative suas mensagens diretas e tente novamente.'
     );
   }
+
+  return message.reply(
+    'Código gerado e enviado para sua mensagem privada.'
+  );
 }
