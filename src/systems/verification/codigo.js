@@ -151,9 +151,11 @@ export async function concluirVerificacaoComCodigo(
   discordId
 ) {
   const conexao = await banco.connect();
+  let transacaoAberta = false;
 
   try {
     await conexao.query('BEGIN');
+    transacaoAberta = true;
 
     const consulta = await conexao.query(
       `SELECT id, usos_maximos, usos_atuais, ativo, expira_em
@@ -183,6 +185,9 @@ export async function concluirVerificacaoComCodigo(
          WHERE id = $1`,
         [codigoId]
       );
+
+      await conexao.query('COMMIT');
+      transacaoAberta = false;
 
       throw new Error('Este código expirou.');
     }
@@ -232,13 +237,17 @@ export async function concluirVerificacaoComCodigo(
     );
 
     await conexao.query('COMMIT');
+    transacaoAberta = false;
 
     return {
       sucesso: true,
       mensagem: 'Verificação concluída com sucesso.'
     };
   } catch (erro) {
-    await conexao.query('ROLLBACK').catch(() => {});
+    if (transacaoAberta) {
+      await conexao.query('ROLLBACK').catch(() => {});
+    }
+
     throw erro;
   } finally {
     conexao.release();
