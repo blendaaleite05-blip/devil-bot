@@ -35,22 +35,15 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Essa ação só funciona dentro do servidor.',
       ephemeral: true
     });
-
     return true;
   }
 
   const ticketId = partes[2];
+  const configuracao = await obterConfiguracaoTickets(interaction.guild.id);
 
-  const configuracao = await obterConfiguracaoTickets(
-    interaction.guild.id
-  );
+  const membro = await interaction.guild.members.fetch(interaction.user.id);
 
-  const membro = await interaction.guild.members.fetch(
-    interaction.user.id
-  );
-
-  const ehProprietaria =
-    interaction.user.id === process.env.OWNER_ID;
+  const ehProprietaria = interaction.user.id === process.env.OWNER_ID;
 
   const ehSuporte =
     configuracao.suporte.cargoId &&
@@ -61,7 +54,6 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Somente a equipe de suporte pode transferir atendimentos.',
       ephemeral: true
     });
-
     return true;
   }
 
@@ -77,7 +69,6 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Este ticket não existe ou já foi encerrado.',
       ephemeral: true
     });
-
     return true;
   }
 
@@ -88,12 +79,11 @@ export async function processarTransferenciaTicket(interaction) {
       .setMinValues(1)
       .setMaxValues(1);
 
-    const linha = new ActionRowBuilder()
-      .addComponents(seletor);
-
     await interaction.reply({
       content: 'Selecione quem ficará responsável por este atendimento:',
-      components: [linha],
+      components: [
+        new ActionRowBuilder().addComponents(seletor)
+      ],
       ephemeral: true
     });
 
@@ -107,7 +97,6 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Essa pessoa já é a responsável pelo atendimento.',
       ephemeral: true
     });
-
     return true;
   }
 
@@ -120,7 +109,6 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Não encontrei esse membro no servidor.',
       ephemeral: true
     });
-
     return true;
   }
 
@@ -132,15 +120,15 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Você precisa selecionar alguém que tenha o cargo de suporte.',
       ephemeral: true
     });
-
     return true;
   }
 
-  await interaction.deferReply({
-    ephemeral: true
-  });
+  await interaction.deferReply({ ephemeral: true });
 
   try {
+    // Garante que o novo responsável consiga acessar o tópico privado.
+    await interaction.channel.members.add(novoResponsavelId);
+
     const atualizado = await transferirTicket(
       ticket.id,
       interaction.guild.id,
@@ -152,7 +140,6 @@ export async function processarTransferenciaTicket(interaction) {
       await interaction.editReply(
         'Não foi possível transferir. O ticket pode ter sido encerrado.'
       );
-
       return true;
     }
 
@@ -182,7 +169,7 @@ export async function processarTransferenciaTicket(interaction) {
     console.error('[TICKETS] Erro ao transferir atendimento:', erro);
 
     await interaction.editReply(
-      'Ocorreu um erro ao transferir o atendimento. Tente novamente.'
+      'Não foi possível concluir a transferência. Verifique as permissões do bot no tópico.'
     );
 
     return true;
