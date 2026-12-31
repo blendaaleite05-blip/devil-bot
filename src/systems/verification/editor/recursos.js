@@ -1,3 +1,4 @@
+
 import {
   ModalBuilder,
   TextInputBuilder,
@@ -17,6 +18,14 @@ export async function processarRecursosEditor(interaction) {
     return false;
   }
 
+  const acao = interaction.customId.split(':')[1];
+
+  const acoesReconhecidas = ['recursos', 'salvar_recursos'];
+
+  if (!acoesReconhecidas.includes(acao)) {
+    return false;
+  }
+
   if (interaction.user.id !== config.ownerId) {
     await interaction.reply({
       content: 'Você não tem autorização para alterar esses recursos.',
@@ -27,9 +36,6 @@ export async function processarRecursosEditor(interaction) {
 
   if (!interaction.guildId) return false;
 
-  const acao = interaction.customId.split(':')[1];
-
-  // ABRIR CONFIGURAÇÕES
   if (interaction.isButton() && acao === 'recursos') {
     const cfg = await obterPainelVerificacao(interaction.guildId);
 
@@ -41,18 +47,14 @@ export async function processarRecursosEditor(interaction) {
       .setCustomId('indicacao')
       .setLabel('Permitir indicação? (sim ou nao)')
       .setStyle(TextInputStyle.Short)
-      .setValue(
-        cfg.recursos.permitirIndicacao ? 'sim' : 'nao'
-      )
+      .setValue(cfg.recursos.permitirIndicacao ? 'sim' : 'nao')
       .setRequired(true);
 
     const codigo = new TextInputBuilder()
       .setCustomId('codigo')
       .setLabel('Permitir código? (sim ou nao)')
       .setStyle(TextInputStyle.Short)
-      .setValue(
-        cfg.recursos.permitirCodigo ? 'sim' : 'nao'
-      )
+      .setValue(cfg.recursos.permitirCodigo ? 'sim' : 'nao')
       .setRequired(true);
 
     modal.addComponents(
@@ -64,11 +66,7 @@ export async function processarRecursosEditor(interaction) {
     return true;
   }
 
-  // SALVAR CONFIGURAÇÕES
-  if (
-    interaction.isModalSubmit() &&
-    acao === 'salvar_recursos'
-  ) {
+  if (interaction.isModalSubmit() && acao === 'salvar_recursos') {
     const indicacao = interaction.fields
       .getTextInputValue('indicacao')
       .trim()
