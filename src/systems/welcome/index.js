@@ -7,7 +7,7 @@ import {
 const MENSAGENS_PADRAO = [
   'A porta se abriu. {usuario} acaba de entrar em {servidor}. Cuidado com o que encontra por aqui.',
   'Nem todo mundo sai ileso dessa história. {usuario} agora faz parte de {servidor}.',
-  'Uma nova presença foi registrada. Bem-vindo(a) a {servidor}, {usuario}.',
+  'Uma nova presença foi registrada em {servidor}: {usuario}.',
   'As aparências enganam. {usuario} atravessou a porta e chegou a {servidor}.',
   'A história acaba de ganhar mais um personagem: {usuario}.',
   'Tem algo diferente no ar... {usuario} acabou de chegar a {servidor}.',
@@ -75,9 +75,9 @@ export async function enviarMensagemEntrada(guild, membro) {
     configuracao.canalId
   ).catch(() => null);
 
-  if (!canal || !canal.isTextBased() || !canal.send) {
+  if (!canal || !canal.isTextBased() || !canal.isSendable()) {
     console.error(
-      'Canal de boas-vindas não encontrado ou indisponível.'
+      'Canal de entrada não encontrado ou indisponível.'
     );
     return null;
   }
@@ -133,14 +133,9 @@ export async function enviarMensagemEntrada(guild, membro) {
     configuracao
   );
 
-  const tempo = Math.max(
-    5,
-    Math.min(3600, Number(configuracao.tempoApagar) || 60)
-  );
-
   setTimeout(async () => {
     await enviada.delete().catch(() => {});
-  }, tempo * 1000);
+  }, 60 * 1000);
 
   return enviada;
 }
