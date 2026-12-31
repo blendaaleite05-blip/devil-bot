@@ -9,7 +9,8 @@ import {
 } from 'discord.js';
 
 import {
-  obterConfiguracaoTickets
+  obterConfiguracaoTickets,
+  membroTemCargoSuporte
 } from './configuracao.js';
 
 import {
@@ -80,9 +81,10 @@ export async function processarFechamentoTicket(interaction) {
       interaction.user.id
     );
 
-    const ehSuporte =
-      configuracao.suporte.cargoId &&
-      membro.roles.cache.has(configuracao.suporte.cargoId);
+    const ehSuporte = membroTemCargoSuporte(
+      membro,
+      configuracao
+    );
 
     const ehProprietaria =
       interaction.user.id === process.env.OWNER_ID;
@@ -145,9 +147,10 @@ export async function processarFechamentoTicket(interaction) {
       interaction.user.id
     );
 
-    const ehSuporte =
-      configuracao.suporte.cargoId &&
-      membro.roles.cache.has(configuracao.suporte.cargoId);
+    const ehSuporte = membroTemCargoSuporte(
+      membro,
+      configuracao
+    );
 
     const ehProprietaria =
       interaction.user.id === process.env.OWNER_ID;
