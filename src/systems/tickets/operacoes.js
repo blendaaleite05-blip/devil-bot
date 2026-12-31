@@ -1,3 +1,4 @@
+
 import { banco } from '../../database/conexao.js';
 
 export async function registrarHistorico(
@@ -140,32 +141,52 @@ export async function assumirTicket(
   guildId,
   responsavelId
 ) {
-  const resultado = await banco.query(
-    `UPDATE devil_tickets
-     SET responsavel_id = $3,
-         assumido_em = NOW(),
-         atualizado_em = NOW()
-     WHERE id = $1
-       AND guild_id = $2
-       AND status = 'aberto'
-       AND responsavel_id IS NULL
-     RETURNING *`,
-    [ticketId, guildId, responsavelId]
-  );
+  const conexao = await banco.connect();
 
-  if (!resultado.rows[0]) {
-    return null;
+  try {
+    await conexao.query('BEGIN');
+
+    const resultado = await conexao.query(
+      `UPDATE devil_tickets
+       SET responsavel_id = $3,
+           assumido_em = NOW(),
+           atualizado_em = NOW()
+       WHERE id = $1
+         AND guild_id = $2
+         AND status = 'aberto'
+         AND responsavel_id IS NULL
+       RETURNING *`,
+      [ticketId, guildId, responsavelId]
+    );
+
+    if (!resultado.rows[0]) {
+      await conexao.query('ROLLBACK');
+      return null;
+    }
+
+    await conexao.query(
+      `INSERT INTO devil_ticket_historico
+        (ticket_id, guild_id, autor_id, acao, detalhes)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        ticketId,
+        guildId,
+        responsavelId,
+        'ticket_assumido',
+        JSON.stringify({ responsavelId })
+      ]
+    );
+
+    await conexao.query('COMMIT');
+
+    return resultado.rows[0];
+
+  } catch (erro) {
+    await conexao.query('ROLLBACK').catch(() => {});
+    throw erro;
+  } finally {
+    conexao.release();
   }
-
-  await registrarHistorico(
-    ticketId,
-    guildId,
-    responsavelId,
-    'ticket_assumido',
-    { responsavelId }
-  );
-
-  return resultado.rows[0];
 }
 
 export async function transferirTicket(
