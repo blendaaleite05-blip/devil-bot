@@ -7,19 +7,26 @@ import {
   processarInteracaoEditor
 } from '../sistemas/verificação/editor/interacoes.js';
 
+import {
+  processarBotoesEditor
+} from '../sistemas/verificação/editor/botoes.js';
+
 export const nome = 'interactionCreate';
 
 export async function executar(interaction) {
   try {
-    // Editor do painel de verificação
     if (
       interaction.customId?.startsWith('verificacao_editor:')
     ) {
+      const botoesProcessados =
+        await processarBotoesEditor(interaction);
+
+      if (botoesProcessados) return;
+
       await processarInteracaoEditor(interaction);
       return;
     }
 
-    // Aprovação e recusa de indicações
     if (
       interaction.isButton() &&
       interaction.customId.startsWith('verificacao:')
@@ -28,10 +35,7 @@ export async function executar(interaction) {
     }
 
   } catch (erro) {
-    console.error(
-      'Erro ao processar interação:',
-      erro
-    );
+    console.error('Erro ao processar interação:', erro);
 
     if (!interaction.replied && !interaction.deferred) {
       await interaction.reply({
