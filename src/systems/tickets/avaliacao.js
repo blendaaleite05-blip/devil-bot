@@ -62,6 +62,122 @@ async function obterTicketDaAvaliacao(
   return { ticket, guild };
 }
 
+/*
+ * Recupera uma avaliação que já existe no banco,
+ * mas ainda não foi publicada no canal.
+ *
+ * O bloqueio FOR UPDATE impede que duas tentativas
+ * publiquem a mesma avaliação simultaneamente.
+ */
+async function recuperarPublicacaoAvaliacao({
+  ticket,
+  guild
+}) {
+  const conexao = await banco.connect();
+
+  try {
+    await conexao.query('BEGIN');
+
+    const resultado = await conexao.query(
+      `SELECT *
+       FROM devil_ticket_avaliacoes
+       WHERE ticket_id = $1
+       FOR UPDATE`,
+      [ticket.id]
+    );
+
+    const avaliacao = resultado.rows[0];
+
+    if (!avaliacao) {
+      await conexao.query('ROLLBACK');
+      return false;
+    }
+
+    if (avaliacao.mensagem_publicada_id) {
+      await conexao.query('COMMIT');
+      return true;
+    }
+
+    const mensagem = await publicarAvaliacao({
+      guild,
+      ticket,
+      nota: Number(avaliacao.nota),
+      comentario: avaliacao.comentario
+    });
+
+    await conexao.query(
+      `UPDATE devil_ticket_avaliacoes
+       SET mensagem_publicada_id = $2
+       WHERE id = $1`,
+      [avaliacao.id, mensagem.id]
+    );
+
+    await conexao.query('COMMIT');
+
+    return true;
+
+  } catch (erro) {
+    await conexao.query('ROLLBACK');
+    throw erro;
+  } finally {
+    conexao.release();
+  }
+}
+
+async function responderAvaliacaoExistente({
+  interaction,
+  ticket,
+  guild
+}) {
+  const resultado = await banco.query(
+    `SELECT mensagem_publicada_id
+     FROM devil_ticket_avaliacoes
+     WHERE ticket_id = $1
+     LIMIT 1`,
+    [ticket.id]
+  );
+
+  const existente = resultado.rows[0];
+
+  if (!existente) {
+    return false;
+  }
+
+  if (!existente.mensagem_publicada_id) {
+    try {
+      await recuperarPublicacaoAvaliacao({
+        ticket,
+        guild
+      });
+
+      await interaction.reply({
+        content: 'Sua avaliação já estava registrada e a publicação foi recuperada com sucesso.',
+        ephemeral: true
+      }).catch(() => {});
+
+    } catch (erro) {
+      console.error(
+        'Erro ao recuperar publicação da avaliação:',
+        erro
+      );
+
+      await interaction.reply({
+        content: 'Sua avaliação já está registrada, mas ainda não foi possível publicá-la. Tente novamente mais tarde.',
+        ephemeral: true
+      }).catch(() => {});
+    }
+
+    return true;
+  }
+
+  await interaction.reply({
+    content: 'Você já enviou uma avaliação para este atendimento.',
+    ephemeral: true
+  }).catch(() => {});
+
+  return true;
+}
+
 async function concluirAvaliacao({
   interaction,
   ticket,
@@ -91,10 +207,11 @@ async function concluirAvaliacao({
     if (existente.rows.length) {
       await conexao.query('ROLLBACK');
 
-      await interaction.reply({
-        content: 'Você já enviou uma avaliação para este atendimento.',
-        ephemeral: true
-      }).catch(() => {});
+      await responderAvaliacaoExistente({
+        interaction,
+        ticket,
+        guild
+      });
 
       return;
     }
@@ -126,7 +243,19 @@ async function concluirAvaliacao({
 
   } catch (erro) {
     await conexao.query('ROLLBACK');
+
+    if (erro.code === '23505') {
+      await responderAvaliacaoExistente({
+        interaction,
+        ticket,
+        guild
+      });
+
+      return;
+    }
+
     throw erro;
+
   } finally {
     conexao.release();
   }
@@ -149,6 +278,7 @@ async function concluirAvaliacao({
        WHERE id = $1`,
       [avaliacao.id, mensagem.id]
     );
+
   } catch (erro) {
     console.error(
       'Erro ao publicar avaliação no canal:',
@@ -163,7 +293,7 @@ async function concluirAvaliacao({
   const resposta = {
     content: mensagemPublicadaId
       ? `**${agradecimento}**\n\nSua avaliação foi registrada com sucesso.`
-      : `**${agradecimento}**\n\nSua nota foi registrada, mas não foi possível publicar no canal de avaliações.`,
+      : `**${agradecimento}**\n\nSua nota foi registrada, mas não foi possível publicar no canal de avaliações. A publicação poderá ser recuperada em uma nova tentativa.`,
     components: []
   };
 
@@ -289,9 +419,10 @@ export async function processarAvaliacaoTicket(interaction) {
     );
 
     if (existente.rows.length) {
-      await interaction.reply({
-        content: 'Você já enviou sua avaliação para este atendimento.',
-        ephemeral: true
+      await responderAvaliacaoExistente({
+        interaction,
+        ticket,
+        guild
       });
 
       return true;
