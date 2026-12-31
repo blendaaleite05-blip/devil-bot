@@ -8,48 +8,52 @@ import {
   PermissionFlagsBits
 } from 'discord.js';
 
-import { processarResposta } from '../sistemas/verificação/resposta.js';
+import { processarResposta } from '../systems/verification/resposta.js';
 
 import {
   criarIndicacao
-} from '../sistemas/verificação/indicacao.js';
+} from '../systems/verification/indicacao.js';
 
 import {
   enviarSolicitacao
-} from '../sistemas/verificação/solicitacao.js';
+} from '../systems/verification/solicitacao.js';
 
 import {
   validarCodigo,
   concluirVerificacaoComCodigo
-} from '../sistemas/verificação/codigo.js';
+} from '../systems/verification/codigo.js';
 
 import {
   obterConfiguracao
-} from '../sistemas/configuracoes/index.js';
+} from '../systems/configuracoes/index.js';
+
+import {
+  obterPainelVerificacao
+} from '../systems/verification/editor/banco.js';
 
 import {
   processarInteracaoEditor
-} from '../sistemas/verificação/editor/interacoes.js';
+} from '../systems/verification/editor/interacoes.js';
 
 import {
   processarBotoesEditor
-} from '../sistemas/verificação/editor/botoes.js';
+} from '../systems/verification/editor/botoes.js';
 
 import {
   processarRecursosEditor
-} from '../sistemas/verificação/editor/recursos.js';
+} from '../systems/verification/editor/recursos.js';
 
 import {
   processarFormatoEditor
-} from '../sistemas/verificação/editor/formato.js';
+} from '../systems/verification/editor/formato.js.';
 
 import {
   processarPublicacaoEditor
-} from '../sistemas/verificação/editor/publicacao.js';
+} from '../systems/verification/editor/publicacao.js';
 
 import {
   processarEdicaoEditor
-} from '../sistemas/verificação/editor/editar.js';
+} from '../systems/verification/editor/editar.js';
 
 export const nome = 'interactionCreate';
 
@@ -66,6 +70,12 @@ async function responderErro(interaction, mensagem) {
   }
 }
 
+async function obterRecursos(guildId) {
+  const configuracao = await obterPainelVerificacao(guildId);
+
+  return configuracao.recursos;
+}
+
 async function iniciarIndicacao(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -74,20 +84,38 @@ async function iniciarIndicacao(interaction) {
     );
   }
 
-  const seletor = new UserSelectMenuBuilder()
-    .setCustomId('verificacao:selecionar_indicador')
-    .setPlaceholder('Selecione quem indicou você')
-    .setMinValues(1)
-    .setMaxValues(1);
+  try {
+    const recursos = await obterRecursos(interaction.guild.id);
 
-  const linha = new ActionRowBuilder()
-    .addComponents(seletor);
+    if (!recursos.permitirIndicacao) {
+      return responderErro(
+        interaction,
+        'A entrada por indicação está temporariamente desativada.'
+      );
+    }
 
-  await interaction.reply({
-    content: 'Selecione o membro que indicou você.',
-    components: [linha],
-    ephemeral: true
-  });
+    const seletor = new UserSelectMenuBuilder()
+      .setCustomId('verificacao:selecionar_indicador')
+      .setPlaceholder('Selecione quem indicou você')
+      .setMinValues(1)
+      .setMaxValues(1);
+
+    const linha = new ActionRowBuilder()
+      .addComponents(seletor);
+
+    await interaction.reply({
+      content: 'Selecione o membro que indicou você.',
+      components: [linha],
+      ephemeral: true
+    });
+  } catch (erro) {
+    console.error('Erro ao iniciar indicação:', erro);
+
+    await responderErro(
+      interaction,
+      'Não foi possível iniciar a indicação. Tente novamente.'
+    );
+  }
 }
 
 async function selecionarIndicador(interaction) {
@@ -98,25 +126,31 @@ async function selecionarIndicador(interaction) {
     );
   }
 
-  const indicadorId = interaction.values?.[0];
-
-  if (!indicadorId) {
-    return responderErro(
-      interaction,
-      'Não foi possível identificar o membro selecionado.'
-    );
-  }
-
-  if (indicadorId === interaction.user.id) {
-    return responderErro(
-      interaction,
-      'Você não pode indicar a si mesmo.'
-    );
-  }
-
   await interaction.deferReply({ ephemeral: true });
 
   try {
+    const recursos = await obterRecursos(interaction.guild.id);
+
+    if (!recursos.permitirIndicacao) {
+      return interaction.editReply({
+        content: 'A entrada por indicação está temporariamente desativada.'
+      });
+    }
+
+    const indicadorId = interaction.values?.[0];
+
+    if (!indicadorId) {
+      return interaction.editReply({
+        content: 'Não foi possível identificar o membro selecionado.'
+      });
+    }
+
+    if (indicadorId === interaction.user.id) {
+      return interaction.editReply({
+        content: 'Você não pode indicar a si mesmo.'
+      });
+    }
+
     const solicitante = await interaction.guild.members.fetch(
       interaction.user.id
     );
@@ -144,7 +178,7 @@ async function selecionarIndicador(interaction) {
   } catch (erro) {
     console.error('Erro ao iniciar indicação:', erro);
 
-    const mensagem = erro.message?.includes('verificado')
+    const mensagem = erro.message?.includes('acesso liberado')
       ? 'O membro selecionado ainda não está verificado e não pode indicar outras pessoas.'
       : erro.message?.includes('pendente')
         ? 'Você já possui uma solicitação de verificação pendente.'
@@ -164,24 +198,42 @@ async function iniciarCodigo(interaction) {
     );
   }
 
-  const modal = new ModalBuilder()
-    .setCustomId('verificacao:enviar_codigo')
-    .setTitle('Verificação por código');
+  try {
+    const recursos = await obterRecursos(interaction.guild.id);
 
-  const campo = new TextInputBuilder()
-    .setCustomId('codigo')
-    .setLabel('Digite seu código de acesso')
-    .setPlaceholder('Exemplo: A7K9MP')
-    .setStyle(TextInputStyle.Short)
-    .setMinLength(6)
-    .setMaxLength(6)
-    .setRequired(true);
+    if (!recursos.permitirCodigo) {
+      return responderErro(
+        interaction,
+        'A entrada por código está temporariamente desativada.'
+      );
+    }
 
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(campo)
-  );
+    const modal = new ModalBuilder()
+      .setCustomId('verificacao:enviar_codigo')
+      .setTitle('Verificação por código');
 
-  await interaction.showModal(modal);
+    const campo = new TextInputBuilder()
+      .setCustomId('codigo')
+      .setLabel('Digite seu código de acesso')
+      .setPlaceholder('Exemplo: A7K9MP')
+      .setStyle(TextInputStyle.Short)
+      .setMinLength(6)
+      .setMaxLength(6)
+      .setRequired(true);
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(campo)
+    );
+
+    await interaction.showModal(modal);
+  } catch (erro) {
+    console.error('Erro ao iniciar código:', erro);
+
+    await responderErro(
+      interaction,
+      'Não foi possível abrir a verificação por código.'
+    );
+  }
 }
 
 async function processarCodigo(interaction) {
@@ -199,18 +251,18 @@ async function processarCodigo(interaction) {
   let cargoAdicionado = false;
 
   try {
+    const recursos = await obterRecursos(interaction.guild.id);
+
+    if (!recursos.permitirCodigo) {
+      return interaction.editReply({
+        content: 'A entrada por código está temporariamente desativada.'
+      });
+    }
+
     const codigo = interaction.fields
       .getTextInputValue('codigo')
       .trim()
       .toUpperCase();
-
-    const validacao = await validarCodigo(codigo);
-
-    if (!validacao.valido) {
-      return interaction.editReply({
-        content: validacao.motivo
-      });
-    }
 
     const configuracao = await obterConfiguracao(
       interaction.guild.id,
@@ -236,6 +288,24 @@ async function processarCodigo(interaction) {
       });
     }
 
+    membro = await interaction.guild.members.fetch(
+      interaction.user.id
+    );
+
+    if (membro.roles.cache.has(cargo.id)) {
+      return interaction.editReply({
+        content: 'Você já possui acesso liberado ao servidor.'
+      });
+    }
+
+    const validacao = await validarCodigo(codigo);
+
+    if (!validacao.valido) {
+      return interaction.editReply({
+        content: validacao.motivo
+      });
+    }
+
     const botMembro = await interaction.guild.members.fetchMe();
 
     if (!botMembro.permissions.has(
@@ -254,20 +324,12 @@ async function processarCodigo(interaction) {
       });
     }
 
-    membro = await interaction.guild.members.fetch(
-      interaction.user.id
+    await membro.roles.add(
+      cargo,
+      'Verificação concluída por código de acesso.'
     );
 
-    const jaPossuiaCargo = membro.roles.cache.has(cargo.id);
-
-    if (!jaPossuiaCargo) {
-      await membro.roles.add(
-        cargo,
-        'Verificação concluída por código de acesso.'
-      );
-
-      cargoAdicionado = true;
-    }
+    cargoAdicionado = true;
 
     try {
       await concluirVerificacaoComCodigo(
@@ -276,17 +338,17 @@ async function processarCodigo(interaction) {
         interaction.user.id
       );
     } catch (erro) {
-      if (cargoAdicionado) {
-        await membro.roles.remove(
-          cargo,
-          'Reversão de verificação não concluída.'
-        ).catch(remocaoErro => {
-          console.error(
-            'Não foi possível reverter o cargo:',
-            remocaoErro
-          );
-        });
-      }
+      await membro.roles.remove(
+        cargo,
+        'Reversão de verificação não concluída.'
+      ).catch(remocaoErro => {
+        console.error(
+          'Não foi possível reverter o cargo:',
+          remocaoErro
+        );
+      });
+
+      cargoAdicionado = false;
 
       throw erro;
     }
@@ -297,6 +359,13 @@ async function processarCodigo(interaction) {
     });
   } catch (erro) {
     console.error('Erro na verificação por código:', erro);
+
+    if (cargoAdicionado && membro && cargo) {
+      await membro.roles.remove(
+        cargo,
+        'Reversão de verificação após falha.'
+      ).catch(() => {});
+    }
 
     await interaction.editReply({
       content:
