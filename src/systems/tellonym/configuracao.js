@@ -46,6 +46,10 @@ export const configuracaoTellonymPadrao = {
   comentarios: {
     ativados: true,
     textoBotao: 'Comentários',
+    textoBotaoComentar: 'Comentar',
+    emojiBotaoComentar: '💬',
+    textoBotaoVer: 'Ver comentários',
+    emojiBotaoVer: '🩸',
     permitirTodos: true,
     limiteCaracteres: 1000
   }
