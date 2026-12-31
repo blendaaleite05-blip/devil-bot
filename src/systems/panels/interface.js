@@ -90,4 +90,66 @@ export function criarInterfacePainel(configuracao) {
       .setCustomId('painel_editor:adicionar_botao')
       .setLabel('Adicionar botão')
       .setStyle(ButtonStyle.Secondary)
+  );  const linha2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('painel_editor:aparencia')
+      .setLabel('Aparência')
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('painel_editor:autor')
+      .setLabel('Autor')
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('painel_editor:rodape')
+      .setLabel('Rodapé')
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('painel_editor:organizacao')
+      .setLabel('Organização')
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('painel_editor:formato')
+      .setLabel('Formato')
+      .setStyle(ButtonStyle.Secondary)
   );
+
+  const linha3 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('painel_editor:gerenciar')
+      .setLabel('Gerenciar elementos')
+      .setStyle(ButtonStyle.Primary),
+
+    new ButtonBuilder()
+      .setCustomId('painel_editor:preview')
+      .setLabel('Pré-visualizar')
+      .setStyle(ButtonStyle.Success),
+
+    new ButtonBuilder()
+      .setCustomId('painel_editor:publicar')
+      .setLabel('Publicar / Atualizar')
+      .setStyle(ButtonStyle.Success),
+
+    new ButtonBuilder()
+      .setCustomId('painel_editor:carregar')
+      .setLabel('Carregar painel')
+      .setStyle(ButtonStyle.Secondary),
+
+    new ButtonBuilder()
+      .setCustomId('painel_editor:salvar')
+      .setLabel('Salvar rascunho')
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return {
+    embeds: [embed],
+    components: [
+      linha1,
+      linha2,
+      linha3
+    ]
+  };
+}
