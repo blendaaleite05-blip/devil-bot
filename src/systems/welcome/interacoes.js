@@ -17,7 +17,7 @@ import {
   salvarConfiguracaoWelcome
 } from './index.js';
 
-async function criarPainelWelcome(guildId) {
+export async function criarPainelWelcome(guildId) {
   const configuracao = await obterConfiguracaoWelcome(guildId);
 
   const canal = configuracao.canalId
@@ -178,7 +178,7 @@ export async function processarInteracaoWelcome(interaction) {
 
   if (interaction.customId === 'welcome:mensagens') {
     await interaction.reply({
-      content: 'O gerenciamento das mensagens será aberto na próxima etapa de configuração.',
+      content: 'O gerenciamento das mensagens será configurado na próxima etapa.',
       ephemeral: true
     });
 
