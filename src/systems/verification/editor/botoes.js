@@ -37,6 +37,33 @@ function criarCampo(id, nome, valor, limite = 80) {
   return new ActionRowBuilder().addComponents(campo);
 }
 
+function validarEmoji(emoji) {
+  if (!emoji) {
+    return { valido: true };
+  }
+
+  const personalizado = emoji.match(
+    /^<(a?):([A-Za-z0-9_]{2,32}):(\d{17,20})>$/
+  );
+
+  if (personalizado) {
+    return { valido: true };
+  }
+
+  const unicode =
+    /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji);
+
+  if (unicode && emoji.length <= 16) {
+    return { valido: true };
+  }
+
+  return {
+    valido: false,
+    motivo:
+      'Emoji inválido. Utilize um emoji normal ou um emoji personalizado no formato <:nome:id> ou <a:nome:id>.'
+  };
+}
+
 export async function processarBotoesEditor(interaction) {
   if (!interaction.customId?.startsWith('verificacao_editor:')) {
     return false;
@@ -61,6 +88,7 @@ export async function processarBotoesEditor(interaction) {
       content: 'Você não tem autorização para editar os botões.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -69,6 +97,7 @@ export async function processarBotoesEditor(interaction) {
       content: 'Este editor só pode ser utilizado dentro do servidor.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -123,6 +152,7 @@ export async function processarBotoesEditor(interaction) {
     );
 
     await interaction.showModal(modal);
+
     return true;
   }
 
@@ -153,14 +183,28 @@ export async function processarBotoesEditor(interaction) {
         content: 'O texto do botão não pode ficar vazio.',
         ephemeral: true
       });
+
       return true;
     }
 
     if (!estilos[estilo]) {
       await interaction.reply({
-        content: 'Estilo inválido. Utilize primary, secondary, success ou danger.',
+        content:
+          'Estilo inválido. Utilize primary, secondary, success ou danger.',
         ephemeral: true
       });
+
+      return true;
+    }
+
+    const validacaoEmoji = validarEmoji(emoji);
+
+    if (!validacaoEmoji.valido) {
+      await interaction.reply({
+        content: validacaoEmoji.motivo,
+        ephemeral: true
+      });
+
       return true;
     }
 
@@ -173,7 +217,8 @@ export async function processarBotoesEditor(interaction) {
     await salvarRascunhoPainel(interaction.guildId, cfg);
 
     await interaction.reply({
-      content: `Botão de ${tipo === 'indicacao' ? 'indicação' : 'código'} atualizado e salvo no rascunho!`,
+      content:
+        `Botão de ${tipo === 'indicacao' ? 'indicação' : 'código'} atualizado e salvo no rascunho!`,
       ephemeral: true
     });
 
