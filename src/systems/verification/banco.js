@@ -56,6 +56,7 @@ export async function prepararVerificacao() {
       CREATE TABLE IF NOT EXISTS codigos_acesso (
         id BIGSERIAL PRIMARY KEY,
         codigo_hash TEXT UNIQUE NOT NULL,
+        guild_id VARCHAR(20),
         usos_maximos INTEGER NOT NULL DEFAULT 1,
         usos_atuais INTEGER NOT NULL DEFAULT 0,
         ativo BOOLEAN NOT NULL DEFAULT TRUE,
@@ -64,6 +65,7 @@ export async function prepararVerificacao() {
       );
 
       ALTER TABLE codigos_acesso
+        ADD COLUMN IF NOT EXISTS guild_id VARCHAR(20),
         ADD COLUMN IF NOT EXISTS usos_maximos INTEGER NOT NULL DEFAULT 1,
         ADD COLUMN IF NOT EXISTS usos_atuais INTEGER NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS ativo BOOLEAN NOT NULL DEFAULT TRUE,
@@ -71,7 +73,7 @@ export async function prepararVerificacao() {
         ADD COLUMN IF NOT EXISTS criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
       CREATE INDEX IF NOT EXISTS idx_codigos_acesso_ativos
-        ON codigos_acesso (ativo, expira_em);
+        ON codigos_acesso (guild_id, ativo, expira_em);
 
       CREATE TABLE IF NOT EXISTS tentativas_codigo (
         guild_id VARCHAR(20) NOT NULL,
