@@ -1,3 +1,4 @@
+
 import {
   Client,
   GatewayIntentBits,
@@ -23,6 +24,10 @@ import {
 import {
   prepararBancoTickets
 } from './systems/tickets/banco.js';
+
+import {
+  prepararBancoTellonym
+} from './systems/tellonym/banco.js';
 
 import {
   verificarSolicitacoesExpiradas
@@ -84,6 +89,7 @@ async function iniciarBot() {
     await criarTabelas();
     await prepararVerificacao();
     await prepararBancoTickets();
+    await prepararBancoTellonym();
 
     await carregarComandos();
     await carregarEventos(client);
