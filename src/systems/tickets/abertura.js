@@ -98,8 +98,6 @@ export async function processarAberturaTicket(interaction) {
       interaction.user.id
     );
 
-    // Regra obrigatória: uma pessoa só pode ter
-    // um ticket aberto por vez.
     const existente = await buscarTicketAbertoDaPessoa(
       guild.id,
       interaction.user.id
@@ -160,10 +158,23 @@ export async function processarAberturaTicket(interaction) {
     return true;
 
   } catch (erro) {
-    console.error(
-      'Erro ao abrir ticket:',
-      erro
-    );
+    console.error('Erro ao abrir ticket:', erro);
+
+    // Trata uma tentativa simultânea bloqueada pelo PostgreSQL.
+    if (erro.code === '23505') {
+      const existente = await buscarTicketAbertoDaPessoa(
+        interaction.guild.id,
+        interaction.user.id
+      ).catch(() => null);
+
+      if (existente) {
+        await interaction.editReply(
+          `Você já possui um ticket aberto: <#${existente.thread_id}>. Feche esse atendimento antes de abrir outro.`
+        );
+
+        return true;
+      }
+    }
 
     if (ticket) {
       await fecharRegistroTicket({
