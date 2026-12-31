@@ -454,3 +454,134 @@ async function publicarNoCanal(interaction, configuracao, canal) {
     atualizada: atualizarExistente
   };
 }
+export async function processarInteracaoPublicacao(interaction) {
+  if (interaction.user.id !== config.ownerId) {
+    return responder(
+      interaction,
+      'Somente a proprietária pode administrar os painéis.'
+    );
+  }
+
+  if (!interaction.guild) {
+    return responder(
+      interaction,
+      'Essa função só pode ser usada dentro do servidor.'
+    );
+  }
+
+  const customId = interaction.customId;
+
+  if (customId === 'painel_editor:publicar') {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    if (!configuracao.elementos?.length) {
+      return responder(
+        interaction,
+        'Adicione pelo menos um elemento antes de publicar.'
+      );
+    }
+
+    const seletor = new ChannelSelectMenuBuilder()
+      .setCustomId('painel_publicacao:canal')
+      .setPlaceholder('Escolha onde publicar o painel')
+      .setChannelTypes([
+        ChannelType.GuildText,
+        ChannelType.GuildAnnouncement
+      ]);
+
+    const linha = new ActionRowBuilder().addComponents(seletor);
+
+    return interaction.reply({
+      content: 'Escolha o canal em que deseja publicar ou atualizar o painel:',
+      components: [linha],
+      flags: MessageFlags.Ephemeral
+    });
+  }
+
+  if (customId === 'painel_editor:carregar') {
+    const modal = new ModalBuilder()
+      .setCustomId('painel_publicacao:carregar_modal')
+      .setTitle('Carregar painel publicado');
+
+    const campo = new TextInputBuilder()
+      .setCustomId('link')
+      .setLabel('Link da mensagem publicada')
+      .setPlaceholder('https://discord.com/channels/...')
+      .setStyle(TextInputStyle.Short)
+      .setRequired(true)
+      .setMaxLength(200);
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(campo)
+    );
+
+    return interaction.showModal(modal);
+  }
+
+  if (customId === 'painel_publicacao:carregar_modal') {
+    await interaction.deferReply({
+      flags: MessageFlags.Ephemeral
+    });
+
+    const link = interaction.fields.getTextInputValue('link');
+
+    const configuracao = await obterRascunhoPainel(
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    const resultado = await carregarPainelPorLink(
+      link,
+      interaction.guild,
+      configuracao
+    );
+
+    await salvarRascunhoPainel(
+      interaction.guild.id,
+      interaction.user.id,
+      resultado.configuracao
+    );
+
+    return interaction.editReply({
+      content:
+        'Painel carregado para edição! Abra novamente o editor com `d!painel` para visualizar e modificar o conteúdo. A publicação original continua intacta até você escolher atualizá-la.'
+    });
+  }
+
+  if (customId === 'painel_publicacao:canal') {
+    const canalId = interaction.values?.[0];
+
+    if (!canalId) {
+      return responder(
+        interaction,
+        'Nenhum canal foi selecionado.'
+      );
+    }
+
+    await interaction.deferReply({
+      flags: MessageFlags.Ephemeral
+    });
+
+    const canal = await interaction.guild.channels.fetch(canalId);
+
+    const configuracao = await obterRascunhoPainel(
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    const resultado = await publicarNoCanal(
+      interaction,
+      configuracao,
+      canal
+    );
+
+    return interaction.editReply({
+      content: resultado.atualizada
+        ? `Painel atualizado com sucesso: ${resultado.mensagem.url}`
+        : `Painel publicado com sucesso: ${resultado.mensagem.url}`
+    });
+  }
+}
