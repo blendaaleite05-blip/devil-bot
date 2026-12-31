@@ -1,3 +1,4 @@
+
 import {
   EmbedBuilder,
   ActionRowBuilder,
@@ -8,6 +9,21 @@ import {
 } from 'discord.js';
 
 import { banco } from '../../database/conexao.js';
+
+async function encerrarSolicitacao(solicitacaoId, motivo) {
+  await banco.query(
+    `UPDATE verificacoes
+     SET status = 'falha_envio',
+         destino = NULL,
+         canal_id = NULL,
+         atualizado_em = NOW()
+     WHERE id = $1
+       AND status = 'pendente'`,
+    [solicitacaoId]
+  ).catch(erro => {
+    console.error(motivo, erro);
+  });
+}
 
 export async function enviarSolicitacao({
   guild,
@@ -40,7 +56,9 @@ export async function enviarSolicitacao({
   const solicitacaoId = resultado.rows[0]?.id;
 
   if (!solicitacaoId) {
-    throw new Error('Solicitação de indicação não encontrada ou expirada.');
+    throw new Error(
+      'Solicitação de indicação não encontrada ou expirada.'
+    );
   }
 
   const embed = new EmbedBuilder()
@@ -69,90 +87,50 @@ export async function enviarSolicitacao({
       .setStyle(ButtonStyle.Danger)
   );
 
-  let mensagemDM = null;
+  // Registra o destino antes de enviar a DM.
+  // Assim, se a pessoa clicar imediatamente, o banco já
+  // reconhecerá que a solicitação foi enviada por DM.
+  const preparacaoDM = await banco.query(
+    `UPDATE verificacoes
+     SET destino = 'dm',
+         canal_id = NULL,
+         atualizado_em = NOW()
+     WHERE id = $1
+       AND guild_id = $2
+       AND status = 'pendente'
+       AND expira_em > NOW()
+     RETURNING id`,
+    [solicitacaoId, guild.id]
+  );
 
+  if (preparacaoDM.rowCount === 0) {
+    throw new Error(
+      'A solicitação foi encerrada ou expirou antes do envio.'
+    );
+  }
+
+  // Primeiro tenta enviar a solicitação por mensagem privada.
   try {
-    mensagemDM = await indicador.send({
+    const mensagemDM = await indicador.send({
       embeds: [embed],
       components: [botoes]
     });
+
+    return {
+      sucesso: true,
+      destino: 'dm',
+      solicitacaoId,
+      mensagemId: mensagemDM.id
+    };
+
   } catch (erro) {
     console.warn(
-      'Não foi possível enviar a solicitação por DM:',
+      'Não foi possível enviar a solicitação por DM. Tentando canal privado:',
       erro.message
     );
   }
 
-  if (mensagemDM) {
-    try {
-      const atualizacao = await banco.query(
-        `UPDATE verificacoes
-         SET destino = 'dm',
-             canal_id = NULL,
-             atualizado_em = NOW()
-         WHERE id = $1
-           AND status = 'pendente'
-           AND expira_em > NOW()
-         RETURNING id`,
-        [solicitacaoId]
-      );
-
-      if (atualizacao.rowCount === 0) {
-        await mensagemDM.edit({
-          content: 'Esta solicitação não está mais disponível.',
-          embeds: [],
-          components: []
-        }).catch(() => {});
-
-        throw new Error(
-          'A solicitação foi encerrada antes do envio.'
-        );
-      }
-
-      return {
-        sucesso: true,
-        destino: 'dm',
-        solicitacaoId
-      };
-
-    } catch (erro) {
-      if (
-        erro.message ===
-        'A solicitação foi encerrada antes do envio.'
-      ) {
-        throw erro;
-      }
-
-      await mensagemDM.edit({
-        content:
-          'Não foi possível registrar esta solicitação. Entre em contato com a administração.',
-        embeds: [],
-        components: []
-      }).catch(() => {});
-
-      // Tenta encerrar a solicitação para não deixá-la pendente.
-      try {
-        await banco.query(
-          `UPDATE verificacoes
-           SET status = 'falha_envio',
-               atualizado_em = NOW()
-           WHERE id = $1
-             AND status = 'pendente'`,
-          [solicitacaoId]
-        );
-      } catch (erroBanco) {
-        console.error(
-          'Não foi possível encerrar a solicitação após falha no registro da DM:',
-          erroBanco
-        );
-      }
-
-      throw new Error(
-        'A mensagem privada foi enviada, mas não foi possível registrar o envio no banco de dados. A solicitação foi encerrada quando possível.'
-      );
-    }
-  }
-
+  // Se a DM falhar, cria um canal privado no servidor.
   let canal = null;
 
   try {
@@ -162,7 +140,9 @@ export async function enviarSolicitacao({
     if (!botMembro.permissions.has(
       PermissionFlagsBits.ManageChannels
     )) {
-      throw new Error('O bot precisa da permissão Gerenciar Canais.');
+      throw new Error(
+        'O bot precisa da permissão Gerenciar Canais.'
+      );
     }
 
     const permissoes = [
@@ -214,28 +194,31 @@ export async function enviarSolicitacao({
       permissionOverwrites: permissoes
     });
 
-    await canal.send({
-      embeds: [embed],
-      components: [botoes]
-    });
-
+    // Registra o canal antes de enviar os botões.
+    // Nenhuma resposta poderá chegar antes desse registro.
     const atualizacao = await banco.query(
       `UPDATE verificacoes
        SET destino = 'canal_privado',
            canal_id = $1,
            atualizado_em = NOW()
        WHERE id = $2
+         AND guild_id = $3
          AND status = 'pendente'
          AND expira_em > NOW()
        RETURNING id`,
-      [canal.id, solicitacaoId]
+      [canal.id, solicitacaoId, guild.id]
     );
 
     if (atualizacao.rowCount === 0) {
       throw new Error(
-        'A solicitação foi encerrada antes da criação do canal.'
+        'A solicitação foi encerrada ou expirou antes da criação do canal.'
       );
     }
+
+    await canal.send({
+      embeds: [embed],
+      components: [botoes]
+    });
 
     return {
       sucesso: true,
@@ -251,21 +234,10 @@ export async function enviarSolicitacao({
       ).catch(() => {});
     }
 
-    try {
-      await banco.query(
-        `UPDATE verificacoes
-         SET status = 'falha_envio',
-             atualizado_em = NOW()
-         WHERE id = $1
-           AND status = 'pendente'`,
-        [solicitacaoId]
-      );
-    } catch (erroBanco) {
-      console.error(
-        'Não foi possível encerrar a solicitação que falhou:',
-        erroBanco
-      );
-    }
+    await encerrarSolicitacao(
+      solicitacaoId,
+      'Não foi possível encerrar a solicitação após falha no envio:'
+    );
 
     console.error(
       'Falha ao entregar solicitação por canal privado:',
