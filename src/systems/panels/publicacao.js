@@ -202,3 +202,251 @@ function extrairComponentes(componentes, elementos) {
     }
   }
 }
+function importarEmbed(mensagem, configuracao) {
+  if (mensagem.embeds.length !== 1) {
+    throw new Error(
+      'Só é possível carregar mensagens com exatamente um Embed.'
+    );
+  }
+
+  validarComponentes(mensagem.components);
+
+  const embed = mensagem.embeds[0].toJSON();
+
+  configuracao.formato = 'embed';
+
+  configuracao.aparencia = {
+    ...configuracao.aparencia,
+    titulo: embed.title || '',
+    descricao: embed.description || '',
+    cor: embed.color ?? 0x8B1E3F,
+    autor: embed.author
+      ? {
+          ativo: true,
+          nome: embed.author.name || '',
+          icone: embed.author.icon_url || null
+        }
+      : {
+          ativo: false,
+          nome: '',
+          icone: null
+        },
+    rodape: embed.footer
+      ? {
+          ativo: true,
+          texto: embed.footer.text || '',
+          icone: embed.footer.icon_url || null
+        }
+      : {
+          ativo: false,
+          texto: '',
+          icone: null
+        },
+    thumbnail: embed.thumbnail?.url || null,
+    banner: embed.image?.url || null
+  };
+
+  const elementos = [];
+
+  if (Array.isArray(embed.fields)) {
+    for (const campo of embed.fields) {
+      elementos.push(
+        novoElemento('texto', {
+          conteudo: `**${campo.name}**\n${campo.value}`
+        })
+      );
+    }
+  }
+
+  extrairComponentes(mensagem.components, elementos);
+
+  configuracao.elementos = elementos;
+}
+
+function importarContainer(mensagem, configuracao) {
+  if (mensagem.embeds.length > 0) {
+    throw new Error(
+      'Essa mensagem mistura Embed com Container V2 e não pode ser importada.'
+    );
+  }
+
+  const componentes = mensagem.components || [];
+
+  if (
+    componentes.length !== 1 ||
+    obterDadosComponente(componentes[0])?.type !== 17
+  ) {
+    throw new Error(
+      'O Container V2 precisa estar sozinho na mensagem para ser importado com segurança.'
+    );
+  }
+
+  validarComponentes(componentes);
+
+  const container = obterDadosComponente(componentes[0]);
+
+  configuracao.formato = 'container';
+  configuracao.aparencia = {
+    ...configuracao.aparencia,
+    cor: container.accent_color ?? 0x8B1E3F
+  };
+
+  const elementos = [];
+  extrairComponentes(container.components, elementos);
+
+  configuracao.elementos = elementos;
+}
+
+function importarMensagemParaConfiguracao(mensagem, configuracao) {
+  if (mensagem.embeds.length > 0) {
+    importarEmbed(mensagem, configuracao);
+    return configuracao;
+  }
+
+  importarContainer(mensagem, configuracao);
+
+  return configuracao;
+}
+
+function extrairLinkDiscord(link) {
+  if (typeof link !== 'string') return null;
+
+  const correspondencia = link.trim().match(
+    /^https?:\/\/(?:www\.)?discord(?:app)?\.com\/channels\/(\d+)\/(\d+)\/(\d+)\/?$/
+  );
+
+  if (!correspondencia) return null;
+
+  return {
+    guildId: correspondencia[1],
+    canalId: correspondencia[2],
+    mensagemId: correspondencia[3]
+  };
+}
+
+async function carregarPainelPorLink(link, guild, configuracao) {
+  const dados = extrairLinkDiscord(link);
+
+  if (!dados) {
+    throw new Error(
+      'O link informado não é um link válido de mensagem do Discord.'
+    );
+  }
+
+  if (dados.guildId !== guild.id) {
+    throw new Error(
+      'Essa mensagem não pertence a este servidor.'
+    );
+  }
+
+  const publicacao = configuracao.publicacao;
+
+  if (
+    !publicacao?.publicado ||
+    publicacao.guildId !== dados.guildId ||
+    publicacao.canalId !== dados.canalId ||
+    publicacao.mensagemId !== dados.mensagemId
+  ) {
+    throw new Error(
+      'Esse link não corresponde ao painel atualmente registrado neste rascunho. Somente a publicação registrada pode ser carregada por aqui.'
+    );
+  }
+
+  const canal = await guild.channels.fetch(dados.canalId);
+
+  if (
+    !canal ||
+    !canal.isTextBased() ||
+    !canal.messages
+  ) {
+    throw new Error(
+      'Não foi possível acessar o canal dessa publicação.'
+    );
+  }
+
+  const membroBot = await obterMembroBot(guild);
+  await verificarPermissoes(canal, membroBot, false);
+
+  const mensagem = await canal.messages.fetch(dados.mensagemId);
+
+  if (mensagem.author.id !== membroBot.id) {
+    throw new Error(
+      'A mensagem registrada não foi enviada pelo DEVIL BOT.'
+    );
+  }
+
+  importarMensagemParaConfiguracao(mensagem, configuracao);
+
+  return {
+    configuracao,
+    canal,
+    mensagem
+  };
+}
+
+async function publicarNoCanal(interaction, configuracao, canal) {
+  if (
+    !canal ||
+    !canal.isTextBased() ||
+    !canal.messages
+  ) {
+    throw new Error('Escolha um canal de texto válido.');
+  }
+
+  const membroBot = await obterMembroBot(interaction.guild);
+  await verificarPermissoes(canal, membroBot, true);
+
+  const conteudo = renderizarPainel(configuracao);
+  const publicacaoAnterior = configuracao.publicacao;
+
+  let mensagem = null;
+  let atualizarExistente = false;
+
+  if (
+    publicacaoAnterior?.publicado &&
+    publicacaoAnterior.guildId === interaction.guild.id &&
+    publicacaoAnterior.canalId === canal.id &&
+    publicacaoAnterior.mensagemId
+  ) {
+    try {
+      mensagem = await canal.messages.fetch(
+        publicacaoAnterior.mensagemId
+      );
+
+      if (mensagem.author.id !== membroBot.id) {
+        throw new Error(
+          'A publicação registrada não pertence ao DEVIL BOT. Nenhuma mensagem foi alterada.'
+        );
+      }
+
+      atualizarExistente = true;
+    } catch (erro) {
+      if (erro.code === 10008) {
+        mensagem = null;
+      } else {
+        throw erro;
+      }
+    }
+  }
+
+  if (atualizarExistente && mensagem) {
+    await mensagem.edit(conteudo);
+  } else {
+    mensagem = await canal.send(conteudo);
+  }
+
+  configuracao.publicacao = {
+    canalId: canal.id,
+    mensagemId: mensagem.id,
+    guildId: interaction.guild.id,
+    linkMensagem: mensagem.url,
+    publicado: true
+  };
+
+  await salvarRascunhoPainel(configuracao);
+
+  return {
+    mensagem,
+    atualizada: atualizarExistente
+  };
+}
