@@ -16,6 +16,14 @@ export async function enviarSolicitacao({
   indicador,
   equipeRoleIds = []
 }) {
+  if (!guild || !solicitante || !indicador) {
+    throw new Error('Não foi possível identificar os envolvidos.');
+  }
+
+  if (solicitante.id === indicador.id) {
+    throw new Error('Uma pessoa não pode indicar a si mesma.');
+  }
+
   const resultado = await banco.query(
     `SELECT id
      FROM verificacoes
@@ -24,6 +32,7 @@ export async function enviarSolicitacao({
        AND guild_id = $3
        AND metodo = 'indicacao'
        AND status = 'pendente'
+       AND expira_em > NOW()
      ORDER BY criado_em DESC
      LIMIT 1`,
     [solicitante.id, indicador.id, guild.id]
@@ -32,7 +41,7 @@ export async function enviarSolicitacao({
   const solicitacaoId = resultado.rows[0]?.id;
 
   if (!solicitacaoId) {
-    throw new Error('Solicitação de indicação não encontrada.');
+    throw new Error('Solicitação de indicação não encontrada ou expirada.');
   }
 
   const embed = new EmbedBuilder()
@@ -61,25 +70,55 @@ export async function enviarSolicitacao({
       .setStyle(ButtonStyle.Danger)
   );
 
+  // Primeiro tenta enviar a solicitação por mensagem privada.
   try {
-    await indicador.send({
+    const mensagem = await indicador.send({
       embeds: [embed],
       components: [botoes]
     });
+
+    const atualizacao = await banco.query(
+      `UPDATE verificacoes
+       SET destino = 'dm',
+           canal_id = NULL,
+           atualizado_em = NOW()
+       WHERE id = $1
+         AND status = 'pendente'
+         AND expira_em > NOW()
+       RETURNING id`,
+      [solicitacaoId]
+    );
+
+    if (atualizacao.rowCount === 0) {
+      await mensagem.edit({
+        content: 'Esta solicitação não está mais disponível.',
+        embeds: [],
+        components: []
+      }).catch(() => {});
+
+      throw new Error('A solicitação foi encerrada antes do envio.');
+    }
 
     return {
       sucesso: true,
       destino: 'dm',
       solicitacaoId
     };
+
   } catch (erro) {
-    console.warn('Falha no envio por DM:', erro.message);
+    if (erro.message === 'A solicitação foi encerrada antes do envio.') {
+      throw erro;
+    }
+
+    console.warn('Não foi possível enviar a solicitação por DM:', erro.message);
   }
 
-  const botMembro = guild.members.me;
+  // Se a DM falhar, cria um canal privado para a aprovação.
+  const botMembro = guild.members.me ??
+    await guild.members.fetchMe();
 
-  if (!botMembro) {
-    throw new Error('Não foi possível localizar o bot no servidor.');
+  if (!botMembro.permissions.has(PermissionFlagsBits.ManageChannels)) {
+    throw new Error('O bot precisa da permissão Gerenciar Canais.');
   }
 
   const permissoes = [
@@ -105,12 +144,15 @@ export async function enviarSolicitacao({
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.SendMessages,
         PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.ManageChannels
+        PermissionFlagsBits.ManageChannels,
+        PermissionFlagsBits.ManageMessages
       ]
     }
   ];
 
   for (const cargoId of equipeRoleIds) {
+    if (!guild.roles.cache.has(cargoId)) continue;
+
     permissoes.push({
       id: cargoId,
       allow: [
@@ -134,14 +176,21 @@ export async function enviarSolicitacao({
       components: [botoes]
     });
 
-    await banco.query(
+    const atualizacao = await banco.query(
       `UPDATE verificacoes
-       SET canal_id = $1,
+       SET destino = 'canal_privado',
+           canal_id = $1,
            atualizado_em = NOW()
        WHERE id = $2
-         AND status = 'pendente'`,
+         AND status = 'pendente'
+         AND expira_em > NOW()
+       RETURNING id`,
       [canal.id, solicitacaoId]
     );
+
+    if (atualizacao.rowCount === 0) {
+      throw new Error('A solicitação foi encerrada antes da criação do canal.');
+    }
 
     return {
       sucesso: true,
@@ -149,6 +198,7 @@ export async function enviarSolicitacao({
       canalId: canal.id,
       solicitacaoId
     };
+
   } catch (erro) {
     await canal.delete().catch(() => {});
     throw erro;
