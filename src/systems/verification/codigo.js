@@ -65,7 +65,6 @@ export async function gerarCodigo(
         usosMaximos: resultado.rows[0].usos_maximos,
         expiraEm: resultado.rows[0].expira_em
       };
-
     } catch (erro) {
       if (erro.code !== '23505') throw erro;
     }
@@ -74,7 +73,6 @@ export async function gerarCodigo(
   throw new Error('Não foi possível gerar um código exclusivo.');
 }
 
-// Apenas confere o código. Não consome um uso.
 export async function validarCodigo(codigo) {
   if (typeof codigo !== 'string' || !codigo.trim()) {
     return { valido: false, motivo: 'Informe um código.' };
@@ -112,7 +110,7 @@ export async function validarCodigo(codigo) {
     return { valido: false, motivo: 'Código expirado.' };
   }
 
-  if (registro.usos_atuais >= registro.usos_maximos) {
+  if (Number(registro.usos_atuais) >= Number(registro.usos_maximos)) {
     return { valido: false, motivo: 'Limite de usos atingido.' };
   }
 
@@ -123,7 +121,113 @@ export async function validarCodigo(codigo) {
   };
 }
 
-// Consome um uso somente após a conclusão da verificação.
+/*
+ * Conclui o uso do código e registra o membro
+ * na mesma transação do PostgreSQL.
+ *
+ * Se qualquer operação falhar, nenhuma das duas
+ * alterações será confirmada.
+ */
+export async function concluirVerificacaoComCodigo(
+  codigoId,
+  guildId,
+  discordId
+) {
+  const conexao = await banco.connect();
+
+  try {
+    await conexao.query('BEGIN');
+
+    const consulta = await conexao.query(
+      `SELECT id, usos_maximos, usos_atuais, ativo, expira_em
+       FROM codigos_acesso
+       WHERE id = $1
+       FOR UPDATE`,
+      [codigoId]
+    );
+
+    if (consulta.rows.length === 0) {
+      throw new Error('Código não encontrado.');
+    }
+
+    const codigo = consulta.rows[0];
+
+    if (!codigo.ativo) {
+      throw new Error('Este código foi revogado ou utilizado.');
+    }
+
+    if (
+      codigo.expira_em &&
+      new Date(codigo.expira_em) <= new Date()
+    ) {
+      await conexao.query(
+        `UPDATE codigos_acesso
+         SET ativo = FALSE
+         WHERE id = $1`,
+        [codigoId]
+      );
+
+      throw new Error('Este código expirou.');
+    }
+
+    if (
+      Number(codigo.usos_atuais) >=
+      Number(codigo.usos_maximos)
+    ) {
+      throw new Error('Este código atingiu o limite de usos.');
+    }
+
+    await conexao.query(
+      `UPDATE codigos_acesso
+       SET usos_atuais = usos_atuais + 1,
+           ativo = CASE
+             WHEN usos_atuais + 1 >= usos_maximos
+             THEN FALSE
+             ELSE TRUE
+           END
+       WHERE id = $1`,
+      [codigoId]
+    );
+
+    await conexao.query(
+      `INSERT INTO membros (
+        discord_id,
+        guild_id,
+        verificado
+      )
+      VALUES ($1, $2, TRUE)
+      ON CONFLICT (guild_id, discord_id)
+      DO UPDATE SET verificado = TRUE`,
+      [discordId, guildId]
+    );
+
+    await conexao.query(
+      `INSERT INTO verificacoes (
+        solicitante_id,
+        guild_id,
+        metodo,
+        status,
+        respondido_em,
+        respondido_por
+      )
+      VALUES ($1, $2, 'codigo', 'aprovado', NOW(), $1)`,
+      [discordId, guildId]
+    );
+
+    await conexao.query('COMMIT');
+
+    return {
+      sucesso: true,
+      mensagem: 'Verificação concluída com sucesso.'
+    };
+  } catch (erro) {
+    await conexao.query('ROLLBACK').catch(() => {});
+    throw erro;
+  } finally {
+    conexao.release();
+  }
+}
+
 export async function consumirCodigo(codigoId) {
   const resultado = await banco.query(
     `UPDATE codigos_acesso
