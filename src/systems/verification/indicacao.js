@@ -1,4 +1,3 @@
-
 import { banco } from '../../database/conexao.js';
 
 export async function criarIndicacao(
@@ -19,7 +18,6 @@ export async function criarIndicacao(
   try {
     await conexao.query('BEGIN');
 
-    // Impede duas solicitações simultâneas para a mesma pessoa.
     await conexao.query(
       `SELECT pg_advisory_xact_lock(
         hashtext($1),
@@ -28,7 +26,6 @@ export async function criarIndicacao(
       [guildId, solicitanteId]
     );
 
-    // O indicador precisa estar verificado neste servidor.
     const indicador = await conexao.query(
       `SELECT verificado
        FROM membros
@@ -47,6 +44,19 @@ export async function criarIndicacao(
       );
     }
 
+    // Encerra solicitações que já passaram das 24 horas.
+    await conexao.query(
+      `UPDATE verificacoes
+       SET status = 'expirada',
+           atualizado_em = NOW()
+       WHERE solicitante_id = $1
+         AND guild_id = $2
+         AND status = 'pendente'
+         AND expira_em IS NOT NULL
+         AND expira_em <= NOW()`,
+      [solicitanteId, guildId]
+    );
+
     // Impede solicitações pendentes duplicadas.
     const pendente = await conexao.query(
       `SELECT id
@@ -54,6 +64,10 @@ export async function criarIndicacao(
        WHERE solicitante_id = $1
          AND guild_id = $2
          AND status = 'pendente'
+         AND (
+           expira_em IS NULL
+           OR expira_em > NOW()
+         )
        LIMIT 1`,
       [solicitanteId, guildId]
     );
@@ -88,7 +102,7 @@ export async function criarIndicacao(
     return solicitacao.rows[0].id;
 
   } catch (erro) {
-    await conexao.query('ROLLBACK');
+    await conexao.query('ROLLBACK').catch(() => {});
     throw erro;
 
   } finally {
