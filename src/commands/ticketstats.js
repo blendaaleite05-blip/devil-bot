@@ -1,3 +1,4 @@
+
 import {
   AttachmentBuilder,
   EmbedBuilder
@@ -13,33 +14,33 @@ import {
 export const nome = 'ticketstats';
 
 export async function executar(message, argumentos = []) {
-  if (message.author.id !== config.ownerId) {
-    return message.reply(
-      'Você não tem autorização para acessar os relatórios.'
-    );
-  }
-
   if (!message.guild) {
     return message.reply(
       'Este comando só pode ser utilizado dentro do servidor.'
     );
   }
 
-  const diasInformados = Number(argumentos[0] || 30);
+  if (message.author.id !== config.ownerId) {
+    return message.reply(
+      'Você não tem autorização para acessar os relatórios.'
+    );
+  }
+
+  const dias = Number(argumentos[0] || 30);
 
   if (
-    !Number.isInteger(diasInformados) ||
-    diasInformados < 1 ||
-    diasInformados > 3650
+    !Number.isInteger(dias) ||
+    dias < 1 ||
+    dias > 3650
   ) {
     return message.reply(
-      'Informe um período válido entre 1 e 3650 dias.'
+      'Informe um período entre 1 e 3650 dias. Exemplo: d!ticketstats 30'
     );
   }
 
   const fim = new Date();
   const inicio = new Date(
-    fim.getTime() - diasInformados * 24 * 60 * 60 * 1000
+    fim.getTime() - dias * 24 * 60 * 60 * 1000
   );
 
   try {
@@ -49,41 +50,86 @@ export async function executar(message, argumentos = []) {
       fim: fim.toISOString()
     });
 
+    const { tickets, avaliacoes, assuntos, suportes } =
+      relatorio;
+
     const embed = new EmbedBuilder()
       .setColor('#8B1E3F')
       .setTitle('🩸 DIABAS — RELATÓRIO DE ATENDIMENTO')
       .setDescription(
-        `Indicadores dos últimos **${diasInformados} dias**.`
+        `Indicadores dos últimos **${dias} dias**.\n` +
+        `Período: <t:${Math.floor(inicio.getTime() / 1000)}:d> até <t:${Math.floor(fim.getTime() / 1000)}:d>`
       )
       .addFields(
         {
-          name: '🎫 Tickets',
+          name: '🎫 Central de tickets',
           value:
-            `**Total:** ${relatorio.tickets.total}\n` +
-            `**Abertos:** ${relatorio.tickets.abertos}\n` +
-            `**Fechados:** ${relatorio.tickets.fechados}\n` +
-            `**Atendidos:** ${relatorio.tickets.atendidos}\n` +
-            `**Sem responsável:** ${relatorio.tickets.semResponsavel}`,
+            `**Total:** ${tickets.total}\n` +
+            `**Abertos:** ${tickets.abertos}\n` +
+            `**Fechados:** ${tickets.fechados}\n` +
+            `**Com responsável:** ${tickets.atendidos}\n` +
+            `**Sem responsável:** ${tickets.semResponsavel}`,
           inline: true
         },
         {
           name: '⭐ Avaliações',
           value:
-            `**Total:** ${relatorio.avaliacoes.total}\n` +
-            `**Média:** ${relatorio.avaliacoes.media}/5\n` +
-            `**Positivas:** ${relatorio.avaliacoes.positivas}\n` +
-            `**Neutras:** ${relatorio.avaliacoes.neutras}\n` +
-            `**Negativas:** ${relatorio.avaliacoes.negativas}\n` +
-            `**Positividade:** ${relatorio.avaliacoes.percentualPositivo}%`,
+            `**Total:** ${avaliacoes.total}\n` +
+            `**Média:** ${avaliacoes.media}/5\n` +
+            `**Positivas:** ${avaliacoes.positivas}\n` +
+            `**Neutras:** ${avaliacoes.neutras}\n` +
+            `**Negativas:** ${avaliacoes.negativas}\n` +
+            `**Índice positivo:** ${avaliacoes.percentualPositivo}%`,
           inline: true
         },
         {
           name: '⏱️ Tempo de atendimento',
           value:
-            `${relatorio.tickets.mediaHorasAteFechamento} horas em média até o fechamento.`,
+            `${tickets.mediaHorasAteFechamento} horas em média entre a abertura e o fechamento.`,
           inline: false
         }
-      )
+      );
+
+    if (assuntos.length > 0) {
+      const textoAssuntos = assuntos
+        .slice(0, 8)
+        .map((assunto, indice) =>
+          `**${indice + 1}. ${assunto.assuntoNome}**\n` +
+          `Total: ${assunto.total} • Abertos: ${assunto.abertos} • Fechados: ${assunto.fechados}`
+        )
+        .join('\n\n');
+
+      embed.addFields({
+        name: '📂 Atendimentos por assunto',
+        value: textoAssuntos.slice(0, 1024),
+        inline: false
+      });
+    }
+
+    if (suportes.length > 0) {
+      const textoSuportes = suportes
+        .slice(0, 8)
+        .map((suporte, indice) =>
+          `**${indice + 1}. <@${suporte.responsavelId}>**\n` +
+          `Tickets: ${suporte.total} • Fechados: ${suporte.fechados}\n` +
+          `Avaliações: ${suporte.avaliacoes} • Média: ${suporte.mediaAvaliacao}/5`
+        )
+        .join('\n\n');
+
+      embed.addFields({
+        name: '🩸 Desempenho da equipe',
+        value: textoSuportes.slice(0, 1024),
+        inline: false
+      });
+    } else {
+      embed.addFields({
+        name: '🩸 Desempenho da equipe',
+        value: 'Ainda não existem atendimentos atribuídos à equipe neste período.',
+        inline: false
+      });
+    }
+
+    embed
       .setFooter({
         text: 'DEVIL BOT • Relatório administrativo'
       })
@@ -94,20 +140,26 @@ export async function executar(message, argumentos = []) {
     const arquivo = new AttachmentBuilder(
       Buffer.from(csv, 'utf8'),
       {
-        name: `relatorio-tickets-${diasInformados}-dias.csv`
+        name: `relatorio-diabas-${dias}-dias.csv`
       }
     );
 
     await message.reply({
       embeds: [embed],
-      files: [arquivo]
+      files: [arquivo],
+      allowedMentions: {
+        parse: []
+      }
     });
 
   } catch (erro) {
-    console.error('Erro ao gerar relatório de tickets:', erro);
+    console.error(
+      'Erro ao gerar relatório de tickets:',
+      erro
+    );
 
     await message.reply(
-      'Não foi possível gerar o relatório. Verifique os registros e tente novamente.'
+      'Não foi possível gerar o relatório. Tente novamente mais tarde.'
     );
   }
 }
