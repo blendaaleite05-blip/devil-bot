@@ -45,6 +45,14 @@ export async function processarTransferenciaTicket(interaction) {
     interaction.guild.id
   );
 
+  if (!configuracao.atendimento?.permitirTransferir) {
+    await interaction.reply({
+      content: 'A transferência de atendimentos está desativada nas configurações dos tickets.',
+      ephemeral: true
+    });
+    return true;
+  }
+
   const membro = await interaction.guild.members.fetch(
     interaction.user.id
   );
