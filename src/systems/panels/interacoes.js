@@ -12,15 +12,12 @@ import {
 import { config } from '../../config/ambiente.js';
 
 import {
-  obterRascunhoPainel,
   adicionarElementoPainel,
   editarElementoPainel,
   removerElementoPainel,
-  atualizarAparenciaPainel,
-  atualizarOrganizacaoPainel,
-  alterarFormatoPainel,
   salvarRascunhoPainel,
-  reorganizarElementosPainel
+  reorganizarElementosPainel,
+  obterRascunhoPainel
 } from './index.js';
 
 import { renderizarPainel } from './renderizar.js';
@@ -60,16 +57,6 @@ async function responder(interaction, mensagem) {
   return interaction.reply(resposta);
 }
 
-async function abrirModal(interaction, titulo, id, campos) {
-  const modal = new ModalBuilder()
-    .setCustomId(id)
-    .setTitle(titulo);
-
-  modal.addComponents(...campos);
-
-  await interaction.showModal(modal);
-}
-
 function obterTexto(interaction, id) {
   return interaction.fields.getTextInputValue(id).trim();
 }
@@ -79,7 +66,6 @@ function validarUrl(url) {
 
   try {
     const endereco = new URL(url);
-
     return ['http:', 'https:'].includes(endereco.protocol);
   } catch {
     return false;
@@ -107,7 +93,7 @@ function obterDescricaoElemento(elemento) {
     return `Separador ${elemento.tamanho || 'grande'}`;
   }
 
-  return elemento.tipo;
+  return elemento.tipo || 'Elemento';
 }
 
 async function abrirGerenciador(interaction, configuracao) {
@@ -121,15 +107,11 @@ async function abrirGerenciador(interaction, configuracao) {
     return;
   }
 
-  const opcoes = elementos.slice(0, 25).map(
-    (elemento, indice) => ({
-      label: `${indice + 1}. ${elemento.tipo}`.slice(0, 100),
-
-      description: obterDescricaoElemento(elemento).slice(0, 100),
-
-      value: elemento.id
-    })
-  );
+  const opcoes = elementos.slice(0, 25).map((elemento, indice) => ({
+    label: `${indice + 1}. ${elemento.tipo}`.slice(0, 100),
+    description: obterDescricaoElemento(elemento).slice(0, 100),
+    value: elemento.id
+  }));
 
   const seletor = new StringSelectMenuBuilder()
     .setCustomId('painel_editor:selecionar_elemento')
@@ -139,7 +121,10 @@ async function abrirGerenciador(interaction, configuracao) {
     .addOptions(opcoes);
 
   await interaction.reply({
-    content: `**Gerenciador de elementos**\nTotal: ${elementos.length}\n\nEscolha o elemento que deseja administrar:`,
+    content:
+      `**Gerenciador de elementos**\n` +
+      `Total: ${elementos.length}\n\n` +
+      'Escolha o elemento que deseja administrar:',
     components: [
       new ActionRowBuilder().addComponents(seletor)
     ],
@@ -206,7 +191,7 @@ async function abrirAcoesElemento(interaction, configuracao, id) {
 
   await interaction.reply({
     content:
-      `**Elemento selecionado:** ${elemento.tipo}\n` +
+      `**Elemento:** ${elemento.tipo}\n` +
       `**Posição:** ${indice + 1} de ${configuracao.elementos.length}\n` +
       `**Estado:** ${elemento.ativo === false ? 'Desativado' : 'Ativado'}\n\n` +
       'Escolha uma ação:',
@@ -281,154 +266,3 @@ async function abrirEdicaoElemento(interaction, configuracao, id) {
 
   await interaction.showModal(modal);
 }
-    if (interaction.customId === 'painel_editor:gerenciar') {
-      await abrirGerenciador(interaction, configuracao);
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:autor') {
-      const modal = new ModalBuilder()
-        .setCustomId('painel_editor:salvar_autor')
-        .setTitle('Configurar autor');
-
-      modal.addComponents(
-        campo('nome', 'Nome do autor', configuracao.autor?.nome || '', true, 256),
-        campo('icone', 'URL do ícone (opcional)', configuracao.autor?.icone || '', false, 400)
-      );
-
-      await interaction.showModal(modal);
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:rodape') {
-      const modal = new ModalBuilder()
-        .setCustomId('painel_editor:salvar_rodape')
-        .setTitle('Configurar rodapé');
-
-      modal.addComponents(
-        campo('texto', 'Texto do rodapé', configuracao.rodape?.texto || '', true, 2048),
-        campo('icone', 'URL do ícone (opcional)', configuracao.rodape?.icone || '', false, 400)
-      );
-
-      await interaction.showModal(modal);
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:salvar_autor') {
-      const nome = obterTexto(interaction, 'nome');
-      const icone = obterTexto(interaction, 'icone');
-
-      if (icone && !validarUrl(icone)) {
-        await responder(interaction, 'A URL do ícone precisa começar com http:// ou https://.');
-        return true;
-      }
-
-      configuracao.autor = nome
-        ? { ativo: true, nome, icone: icone || null }
-        : { ativo: false, nome: null, icone: null };
-
-      await salvarRascunhoPainel(interaction.user.id, configuracao);
-      await responder(interaction, 'Configuração do autor salva!');
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:salvar_rodape') {
-      const texto = obterTexto(interaction, 'texto');
-      const icone = obterTexto(interaction, 'icone');
-
-      if (icone && !validarUrl(icone)) {
-        await responder(interaction, 'A URL do ícone precisa começar com http:// ou https://.');
-        return true;
-      }
-
-      configuracao.rodape = texto
-        ? { ativo: true, texto, icone: icone || null }
-        : { ativo: false, texto: null, icone: null };
-
-      await salvarRascunhoPainel(interaction.user.id, configuracao);
-      await responder(interaction, 'Configuração do rodapé salva!');
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:organizacao') {
-      const modal = new ModalBuilder()
-        .setCustomId('painel_editor:salvar_organizacao')
-        .setTitle('Organização dos elementos');
-
-      modal.addComponents(
-        campo('grande', 'Separador grande? (sim ou nao)', configuracao.organizacao?.separadorGrande ? 'sim' : 'nao', true, 3),
-        campo('pequeno', 'Separador pequeno? (sim ou nao)', configuracao.organizacao?.separadorPequeno ? 'sim' : 'nao', true, 3)
-      );
-
-      await interaction.showModal(modal);
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:salvar_organizacao') {
-      const grande = obterTexto(interaction, 'grande').toLowerCase();
-      const pequeno = obterTexto(interaction, 'pequeno').toLowerCase();
-
-      configuracao.organizacao = {
-        ...(configuracao.organizacao || {}),
-        separadorGrande: grande === 'sim',
-        separadorPequeno: pequeno === 'sim'
-      };
-
-      await salvarRascunhoPainel(interaction.user.id, configuracao);
-      await responder(interaction, 'Organização salva!');
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:formato') {
-      const modal = new ModalBuilder()
-        .setCustomId('painel_editor:salvar_formato')
-        .setTitle('Formato do painel');
-
-      modal.addComponents(
-        campo(
-          'formato',
-          'Digite embed ou container',
-          configuracao.formato === 'container' ? 'container' : 'embed',
-          true,
-          10
-        )
-      );
-
-      await interaction.showModal(modal);
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:salvar_formato') {
-      const formato = obterTexto(interaction, 'formato').toLowerCase();
-
-      if (!['embed', 'container'].includes(formato)) {
-        await responder(interaction, 'Formato inválido. Digite embed ou container.');
-        return true;
-      }
-
-      configuracao.formato = formato;
-      await salvarRascunhoPainel(interaction.user.id, configuracao);
-      await responder(interaction, 'Formato do painel atualizado!');
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:preview') {
-      const mensagem = await renderizarPainel(configuracao);
-
-      await interaction.reply({
-        ...mensagem,
-        ephemeral: true,
-        flags: MessageFlags.Ephemeral |
-          (configuracao.formato === 'container'
-            ? MessageFlags.IsComponentsV2
-            : 0)
-      });
-
-      return true;
-    }
-
-    if (interaction.customId === 'painel_editor:salvar') {
-      await salvarRascunhoPainel(interaction.user.id, configuracao);
-      await responder(interaction, 'Rascunho salvo com sucesso!');
-      return true;
-    }
