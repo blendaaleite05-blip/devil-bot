@@ -33,6 +33,16 @@ function criarEstrelas(nota, configuracao) {
   ).join(' ');
 }
 
+function criarBotaoRecuperacao(ticketId) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`ticket:recuperar_avaliacao:${ticketId}`)
+      .setLabel('Tentar publicar avaliação')
+      .setEmoji('🔄')
+      .setStyle(ButtonStyle.Primary)
+  );
+}
+
 async function obterTicketDaAvaliacao(
   ticketId,
   usuarioId,
@@ -62,13 +72,6 @@ async function obterTicketDaAvaliacao(
   return { ticket, guild };
 }
 
-/*
- * Recupera uma avaliação que já existe no banco,
- * mas ainda não foi publicada no canal.
- *
- * O bloqueio FOR UPDATE impede que duas tentativas
- * publiquem a mesma avaliação simultaneamente.
- */
 async function recuperarPublicacaoAvaliacao({
   ticket,
   guild
@@ -90,7 +93,7 @@ async function recuperarPublicacaoAvaliacao({
 
     if (!avaliacao) {
       await conexao.query('ROLLBACK');
-      return false;
+      throw new Error('A avaliação não foi encontrada.');
     }
 
     if (avaliacao.mensagem_publicada_id) {
@@ -117,8 +120,9 @@ async function recuperarPublicacaoAvaliacao({
     return true;
 
   } catch (erro) {
-    await conexao.query('ROLLBACK');
+    await conexao.query('ROLLBACK').catch(() => {});
     throw erro;
+
   } finally {
     conexao.release();
   }
@@ -157,12 +161,15 @@ async function responderAvaliacaoExistente({
 
     } catch (erro) {
       console.error(
-        'Erro ao recuperar publicação da avaliação:',
+        '[TICKETS] Erro ao recuperar avaliação:',
         erro
       );
 
       await interaction.reply({
-        content: 'Sua avaliação já está registrada, mas ainda não foi possível publicá-la. Tente novamente mais tarde.',
+        content: 'Sua avaliação já está registrada, mas ainda não foi possível publicá-la. Você pode tentar novamente pelo botão abaixo.',
+        components: [
+          criarBotaoRecuperacao(ticket.id)
+        ],
         ephemeral: true
       }).catch(() => {});
     }
@@ -242,7 +249,7 @@ async function concluirAvaliacao({
     await conexao.query('COMMIT');
 
   } catch (erro) {
-    await conexao.query('ROLLBACK');
+    await conexao.query('ROLLBACK').catch(() => {});
 
     if (erro.code === '23505') {
       await responderAvaliacaoExistente({
@@ -250,7 +257,6 @@ async function concluirAvaliacao({
         ticket,
         guild
       });
-
       return;
     }
 
@@ -281,7 +287,7 @@ async function concluirAvaliacao({
 
   } catch (erro) {
     console.error(
-      'Erro ao publicar avaliação no canal:',
+      '[TICKETS] Erro ao publicar avaliação:',
       erro
     );
   }
@@ -292,9 +298,11 @@ async function concluirAvaliacao({
 
   const resposta = {
     content: mensagemPublicadaId
-      ? `**${agradecimento}**\n\nSua avaliação foi registrada com sucesso.`
-      : `**${agradecimento}**\n\nSua nota foi registrada, mas não foi possível publicar no canal de avaliações. A publicação poderá ser recuperada em uma nova tentativa.`,
-    components: []
+      ? `**${agradecimento}**\n\nSua avaliação foi registrada e publicada com sucesso.`
+      : `**${agradecimento}**\n\nSua nota foi registrada, mas não foi possível publicar no canal de avaliações. Você não precisa avaliar novamente. Use o botão abaixo para tentar publicar sua avaliação.`,
+    components: mensagemPublicadaId
+      ? []
+      : [criarBotaoRecuperacao(ticket.id)]
   };
 
   if (interaction.isModalSubmit()) {
@@ -305,7 +313,7 @@ async function concluirAvaliacao({
   } else {
     await interaction.update(resposta).catch(async () => {
       await interaction.followUp({
-        content: agradecimento,
+        ...resposta,
         ephemeral: true
       }).catch(() => {});
     });
@@ -376,26 +384,24 @@ export async function processarAvaliacaoTicket(interaction) {
 
   if (
     partes[0] !== 'ticket' ||
-    !['avaliar', 'comentario', 'concluir_avaliacao'].includes(partes[1])
+    ![
+      'avaliar',
+      'comentario',
+      'concluir_avaliacao',
+      'recuperar_avaliacao'
+    ].includes(partes[1])
   ) {
     return false;
   }
 
   const acao = partes[1];
   const ticketId = partes[2];
-  const nota = Number(partes[3]);
 
-  if (
-    !ticketId ||
-    !Number.isInteger(nota) ||
-    nota < 1 ||
-    nota > 5
-  ) {
+  if (!ticketId) {
     await interaction.reply({
       content: 'Essa avaliação não é válida.',
       ephemeral: true
     });
-
     return true;
   }
 
@@ -405,6 +411,76 @@ export async function processarAvaliacaoTicket(interaction) {
       interaction.user.id,
       interaction.client
     );
+
+    // Recuperação não cria outra avaliação.
+    if (acao === 'recuperar_avaliacao') {
+      const existente = await banco.query(
+        `SELECT id, mensagem_publicada_id
+         FROM devil_ticket_avaliacoes
+         WHERE ticket_id = $1
+         LIMIT 1`,
+        [ticket.id]
+      );
+
+      if (!existente.rows[0]) {
+        await interaction.update({
+          content: 'Nenhuma avaliação registrada foi encontrada para recuperar.',
+          components: []
+        });
+        return true;
+      }
+
+      if (existente.rows[0].mensagem_publicada_id) {
+        await interaction.update({
+          content: 'Sua avaliação já foi publicada no canal de avaliações. Obrigada!',
+          components: []
+        });
+        return true;
+      }
+
+      await interaction.deferUpdate();
+
+      try {
+        await recuperarPublicacaoAvaliacao({
+          ticket,
+          guild
+        });
+
+        await interaction.editReply({
+          content: 'Sua avaliação foi publicada com sucesso no canal de avaliações. Obrigada!',
+          components: []
+        });
+
+      } catch (erro) {
+        console.error(
+          '[TICKETS] Falha na tentativa de recuperar publicação:',
+          erro
+        );
+
+        await interaction.editReply({
+          content: 'Ainda não foi possível publicar sua avaliação. Sua nota continua salva. Você pode tentar novamente mais tarde.',
+          components: [
+            criarBotaoRecuperacao(ticket.id)
+          ]
+        }).catch(() => {});
+      }
+
+      return true;
+    }
+
+    const nota = Number(partes[3]);
+
+    if (
+      !Number.isInteger(nota) ||
+      nota < 1 ||
+      nota > 5
+    ) {
+      await interaction.reply({
+        content: 'Essa nota não é válida.',
+        ephemeral: true
+      });
+      return true;
+    }
 
     const configuracao = await obterConfiguracaoTickets(
       guild.id
@@ -424,7 +500,6 @@ export async function processarAvaliacaoTicket(interaction) {
         ticket,
         guild
       });
-
       return true;
     }
 
@@ -469,7 +544,6 @@ export async function processarAvaliacaoTicket(interaction) {
           content: 'Os comentários estão desativados.',
           ephemeral: true
         });
-
         return true;
       }
 
@@ -492,7 +566,6 @@ export async function processarAvaliacaoTicket(interaction) {
       );
 
       await interaction.showModal(modal);
-
       return true;
     }
 
@@ -503,17 +576,20 @@ export async function processarAvaliacaoTicket(interaction) {
         guild,
         nota
       });
-
       return true;
     }
 
     return true;
 
   } catch (erro) {
-    console.error('Erro ao processar avaliação:', erro);
+    console.error(
+      '[TICKETS] Erro ao processar avaliação:',
+      erro
+    );
 
     const resposta = {
-      content: erro.message || 'Não foi possível registrar sua avaliação.',
+      content: erro.message ||
+        'Não foi possível registrar sua avaliação.',
       ephemeral: true
     };
 
@@ -554,7 +630,6 @@ export async function processarComentarioAvaliacao(interaction) {
       content: 'Essa avaliação não é válida.',
       ephemeral: true
     });
-
     return true;
   }
 
@@ -574,7 +649,6 @@ export async function processarComentarioAvaliacao(interaction) {
         content: 'Os comentários estão desativados.',
         ephemeral: true
       });
-
       return true;
     }
 
@@ -590,7 +664,6 @@ export async function processarComentarioAvaliacao(interaction) {
         content: 'Escreva um comentário antes de concluir.',
         ephemeral: true
       });
-
       return true;
     }
 
@@ -605,7 +678,10 @@ export async function processarComentarioAvaliacao(interaction) {
     return true;
 
   } catch (erro) {
-    console.error('Erro ao registrar comentário:', erro);
+    console.error(
+      '[TICKETS] Erro ao registrar comentário:',
+      erro
+    );
 
     await interaction.reply({
       content: erro.message ||
