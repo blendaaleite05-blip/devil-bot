@@ -5,8 +5,6 @@ const LARGURA = 1100;
 const ALTURA = 430;
 
 const CORES = {
-  preto: '#080507',
-  vinho: '#260711',
   vermelho: '#B50932',
   vermelhoClaro: '#F02B55',
   vermelhoEscuro: '#650D25',
@@ -22,13 +20,11 @@ function arredondar(ctx, x, y, largura, altura, raio) {
 
 function carregarImagem(url) {
   if (!url) return Promise.resolve(null);
-
   return loadImage(url).catch(() => null);
 }
 
 function desenharFundo(ctx) {
   const fundo = ctx.createLinearGradient(0, 0, 1100, 430);
-
   fundo.addColorStop(0, '#080507');
   fundo.addColorStop(0.48, '#1C050D');
   fundo.addColorStop(1, '#080507');
@@ -36,11 +32,7 @@ function desenharFundo(ctx) {
   ctx.fillStyle = fundo;
   ctx.fillRect(0, 0, 1100, 430);
 
-  const brilho = ctx.createRadialGradient(
-    550, 10, 10,
-    550, 10, 520
-  );
-
+  const brilho = ctx.createRadialGradient(550, 10, 10, 550, 10, 520);
   brilho.addColorStop(0, 'rgba(160, 0, 43, 0.24)');
   brilho.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
@@ -48,37 +40,26 @@ function desenharFundo(ctx) {
   ctx.fillRect(0, 0, 1100, 430);
 
   ctx.save();
-
   ctx.shadowColor = CORES.vermelho;
   ctx.shadowBlur = 20;
   ctx.strokeStyle = CORES.vermelhoEscuro;
   ctx.lineWidth = 3;
-
   arredondar(ctx, 18, 18, 1064, 394, 25);
   ctx.stroke();
-
   ctx.restore();
 
   ctx.strokeStyle = 'rgba(240, 43, 85, 0.55)';
   ctx.lineWidth = 1;
-
   arredondar(ctx, 27, 27, 1046, 376, 19);
   ctx.stroke();
 
   ctx.save();
-
   ctx.globalAlpha = 0.10;
   ctx.fillStyle = '#B50932';
 
   for (let i = 0; i < 8; i++) {
     ctx.beginPath();
-    ctx.arc(
-      1000 + i * 12,
-      270 + i * 12,
-      100 - i * 9,
-      0,
-      Math.PI * 2
-    );
+    ctx.arc(1000 + i * 12, 270 + i * 12, 100 - i * 9, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -87,7 +68,6 @@ function desenharFundo(ctx) {
 
 function desenharBrilho(ctx, x, y, tamanho = 12) {
   ctx.save();
-
   ctx.shadowColor = CORES.vermelhoClaro;
   ctx.shadowBlur = 14;
   ctx.fillStyle = '#FF5475';
@@ -103,13 +83,11 @@ function desenharBrilho(ctx, x, y, tamanho = 12) {
   ctx.lineTo(x - tamanho * 0.16, y - tamanho * 0.16);
   ctx.closePath();
   ctx.fill();
-
   ctx.restore();
 }
 
 function desenharCorrente(ctx, x, y, quantidade, tamanho, inclinacao = 0) {
   ctx.save();
-
   ctx.translate(x, y);
   ctx.rotate(inclinacao);
 
@@ -122,7 +100,6 @@ function desenharCorrente(ctx, x, y, quantidade, tamanho, inclinacao = 0) {
 
     ctx.strokeStyle = '#54101F';
     ctx.lineWidth = 4;
-
     ctx.beginPath();
     ctx.ellipse(0, 0, tamanho * 0.65, tamanho * 0.34, 0, 0, Math.PI * 2);
     ctx.stroke();
@@ -141,12 +118,10 @@ function desenharCorrente(ctx, x, y, quantidade, tamanho, inclinacao = 0) {
 
 function desenharLaco(ctx, x, y) {
   ctx.save();
-
   ctx.translate(x, y);
   ctx.strokeStyle = '#8E1735';
   ctx.fillStyle = '#20050D';
   ctx.lineWidth = 3;
-
   ctx.shadowColor = '#B50932';
   ctx.shadowBlur = 8;
 
@@ -186,14 +161,11 @@ function desenharLaco(ctx, x, y) {
 
 function desenharLabios(ctx, x, y, escala = 1) {
   ctx.save();
-
   ctx.translate(x, y);
   ctx.scale(escala, escala);
-
   ctx.fillStyle = '#7D0A29';
   ctx.strokeStyle = '#B50932';
   ctx.lineWidth = 2;
-
   ctx.shadowColor = '#B50932';
   ctx.shadowBlur = 12;
 
@@ -204,7 +176,6 @@ function desenharLabios(ctx, x, y, escala = 1) {
   ctx.bezierCurveTo(35, 31, 14, 35, 0, 17);
   ctx.bezierCurveTo(-14, 35, -35, 31, -58, 0);
   ctx.closePath();
-
   ctx.fill();
   ctx.stroke();
 
@@ -218,7 +189,6 @@ function desenharLabios(ctx, x, y, escala = 1) {
 
 function desenharTridente(ctx, x, y) {
   ctx.save();
-
   ctx.translate(x, y);
   ctx.strokeStyle = '#81112D';
   ctx.lineWidth = 4;
@@ -253,15 +223,8 @@ function desenharOrnamentos(ctx) {
 
 async function desenharAvatar(ctx, imagem, x, y, tamanho) {
   ctx.save();
-
   ctx.beginPath();
-  ctx.arc(
-    x + tamanho / 2,
-    y + tamanho / 2,
-    tamanho / 2,
-    0,
-    Math.PI * 2
-  );
+  ctx.arc(x + tamanho / 2, y + tamanho / 2, tamanho / 2, 0, Math.PI * 2);
   ctx.clip();
 
   if (imagem) {
@@ -269,7 +232,6 @@ async function desenharAvatar(ctx, imagem, x, y, tamanho) {
   } else {
     ctx.fillStyle = '#4A1022';
     ctx.fillRect(x, y, tamanho, tamanho);
-
     ctx.fillStyle = CORES.branco;
     ctx.font = `bold ${tamanho * 0.45}px sans-serif`;
     ctx.textAlign = 'center';
@@ -280,31 +242,20 @@ async function desenharAvatar(ctx, imagem, x, y, tamanho) {
   ctx.restore();
 
   ctx.save();
-
   ctx.shadowColor = CORES.vermelhoClaro;
   ctx.shadowBlur = 13;
   ctx.strokeStyle = CORES.vermelhoClaro;
   ctx.lineWidth = 3;
-
   ctx.beginPath();
-  ctx.arc(
-    x + tamanho / 2,
-    y + tamanho / 2,
-    tamanho / 2,
-    0,
-    Math.PI * 2
-  );
+  ctx.arc(x + tamanho / 2, y + tamanho / 2, tamanho / 2, 0, Math.PI * 2);
   ctx.stroke();
-
   ctx.restore();
 }
 
 function desenharDiscord(ctx, x, y, tamanho) {
   ctx.save();
-
   ctx.translate(x, y);
   ctx.scale(tamanho / 100, tamanho / 100);
-
   ctx.fillStyle = '#F27B98';
 
   ctx.beginPath();
@@ -323,7 +274,6 @@ function desenharDiscord(ctx, x, y, tamanho) {
   ctx.fill();
 
   ctx.fillStyle = '#300711';
-
   ctx.beginPath();
   ctx.ellipse(35, 50, 6, 9, 0, 0, Math.PI * 2);
   ctx.ellipse(65, 50, 6, 9, 0, 0, Math.PI * 2);
@@ -334,11 +284,9 @@ function desenharDiscord(ctx, x, y, tamanho) {
 
 function desenharCoroa(ctx, x, y) {
   ctx.save();
-
   ctx.fillStyle = '#D20B3D';
   ctx.strokeStyle = '#FF5475';
   ctx.lineWidth = 2;
-
   ctx.shadowColor = '#F02B55';
   ctx.shadowBlur = 10;
 
@@ -351,10 +299,8 @@ function desenharCoroa(ctx, x, y) {
   ctx.lineTo(x + 55, y + 4);
   ctx.lineTo(x + 60, y + 25);
   ctx.closePath();
-
   ctx.fill();
   ctx.stroke();
-
   ctx.fillRect(x + 5, y + 29, 50, 6);
 
   ctx.restore();
@@ -365,20 +311,14 @@ function textoAjustado(ctx, texto, x, y, largura, tamanho, minimo = 12) {
 
   while (fonte > minimo) {
     ctx.font = `bold ${fonte}px sans-serif`;
-
     if (ctx.measureText(texto).width <= largura) break;
-
     fonte--;
   }
 
   ctx.font = `bold ${fonte}px sans-serif`;
-
   let final = String(texto);
 
-  while (
-    final.length &&
-    ctx.measureText(`${final}…`).width > largura
-  ) {
+  while (final.length && ctx.measureText(`${final}…`).width > largura) {
     final = final.slice(0, -1);
   }
 
@@ -389,27 +329,24 @@ function textoAjustado(ctx, texto, x, y, largura, tamanho, minimo = 12) {
   );
 }
 
-function desenharAutor(ctx, autor, anonimo, avatar) {
+async function desenharAutor(ctx, autor, anonimo, avatar) {
   const x = 130;
-  const y = 105;
+  const y = 92;
 
   if (anonimo) {
     ctx.save();
-
     ctx.shadowColor = CORES.vermelhoClaro;
     ctx.shadowBlur = 18;
     ctx.strokeStyle = CORES.vermelhoClaro;
     ctx.lineWidth = 3;
-
     ctx.beginPath();
-    ctx.arc(x + 48, y + 48, 51, 0, Math.PI * 2);
+    ctx.arc(x + 42, y + 42, 45, 0, Math.PI * 2);
     ctx.stroke();
-
     ctx.restore();
 
-    desenharDiscord(ctx, x + 13, y + 13, 70);
+    desenharDiscord(ctx, x + 7, y + 7, 70);
   } else {
-    desenharAvatar(ctx, avatar, x, y, 96);
+    await desenharAvatar(ctx, avatar, x, y, 84);
   }
 
   const nome = anonimo ? 'Anônimo' : autor?.nome || 'Membro';
@@ -418,85 +355,51 @@ function desenharAutor(ctx, autor, anonimo, avatar) {
   ctx.textBaseline = 'top';
   ctx.fillStyle = CORES.branco;
 
-  textoAjustado(ctx, nome, 255, 120, 330, 35, 18);
+  textoAjustado(ctx, nome, 245, 103, 310, 32, 18);
 
   if (!anonimo) {
-    desenharCoroa(ctx, 255 + Math.min(ctx.measureText(nome).width, 260) + 12, 119);
+    ctx.font = 'bold 32px sans-serif';
+    const larguraNome = Math.min(ctx.measureText(nome).width, 250);
+    desenharCoroa(ctx, 245 + larguraNome + 10, 101);
   }
 
   ctx.fillStyle = anonimo ? '#C7AEB7' : '#F07898';
-  ctx.font = '24px sans-serif';
-
-  ctx.fillText(
-    anonimo ? '@anonimo' : autor?.arroba || '@membro',
-    255,
-    166
-  );
+  ctx.font = '22px sans-serif';
+  ctx.fillText(anonimo ? '@anonimo' : autor?.arroba || '@membro', 245, 148);
 }
 
 async function desenharDestinatarios(ctx, destinatarios) {
-  const x = 790;
-  const y = 105;
-  const alturaLinha = 48;
+  const x = 770;
+  const y = 91;
+  const alturaLinha = 29;
   const lista = destinatarios.slice(0, 5);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#F4A6BA';
-  ctx.font = 'bold 28px sans-serif';
-  ctx.fillText('Mencionados', x, 65);
+  ctx.font = 'bold 23px sans-serif';
+  ctx.fillText('Mencionados', x, 53);
+
+  if (lista.length === 0) {
+    ctx.fillStyle = CORES.secundario;
+    ctx.font = 'italic 16px sans-serif';
+    ctx.fillText('Ninguém mencionado', x, y + 8);
+    return;
+  }
 
   for (let i = 0; i < lista.length; i++) {
     const pessoa = lista[i];
     const linhaY = y + i * alturaLinha;
     const avatar = await carregarImagem(pessoa.avatar);
-
     const nome = pessoa.nome || 'Membro';
 
-    ctx.font = '20px sans-serif';
-
-    const larguraNome = Math.min(
-      ctx.measureText(nome).width + 34,
-      145
-    );
-
-    const pillX = x + 5;
-    const pillY = linhaY + 5;
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-    ctx.strokeStyle = '#72112C';
-    ctx.lineWidth = 2;
-
-    arredondar(ctx, pillX, pillY, larguraNome, 36, 18);
-    ctx.fill();
-    ctx.stroke();
-
+    ctx.font = '17px sans-serif';
     ctx.fillStyle = CORES.branco;
     ctx.textBaseline = 'middle';
 
-    textoAjustado(
-      ctx,
-      nome,
-      pillX + 17,
-      pillY + 18,
-      larguraNome - 30,
-      19,
-      11
-    );
+    textoAjustado(ctx, nome, x, linhaY + 15, 205, 17, 11);
 
-    await desenharAvatar(
-      ctx,
-      avatar,
-      x + larguraNome + 12,
-      linhaY - 1,
-      48
-    );
-  }
-
-  if (lista.length === 0) {
-    ctx.fillStyle = CORES.secundario;
-    ctx.font = 'italic 17px sans-serif';
-    ctx.fillText('Ninguém mencionado', x, y + 10);
+    await desenharAvatar(ctx, avatar, x + 218, linhaY, 27);
   }
 }
 
@@ -508,7 +411,7 @@ function quebrarTexto(ctx, texto, larguraMaxima) {
   for (const palavraOriginal of palavras) {
     let palavra = palavraOriginal;
 
-    while (ctx.measureText(palavra).width > larguraMaxima) {
+    if (ctx.measureText(palavra).width > larguraMaxima) {
       let parte = '';
 
       for (const letra of palavra) {
@@ -529,10 +432,7 @@ function quebrarTexto(ctx, texto, larguraMaxima) {
 
     const teste = linha ? `${linha} ${palavra}` : palavra;
 
-    if (
-      ctx.measureText(teste).width > larguraMaxima &&
-      linha
-    ) {
+    if (ctx.measureText(teste).width > larguraMaxima && linha) {
       linhas.push(linha);
       linha = palavra;
     } else {
@@ -541,7 +441,6 @@ function quebrarTexto(ctx, texto, larguraMaxima) {
   }
 
   if (linha) linhas.push(linha);
-
   return linhas;
 }
 
@@ -549,7 +448,7 @@ function desenharMensagem(ctx, conteudo) {
   ctx.save();
 
   ctx.fillStyle = CORES.branco;
-  ctx.font = '29px sans-serif';
+  ctx.font = '25px sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
@@ -560,10 +459,7 @@ function desenharMensagem(ctx, conteudo) {
   if (linhas.length > limite) {
     let ultima = visiveis[limite - 1];
 
-    while (
-      ultima.length &&
-      ctx.measureText(`${ultima}…`).width > 850
-    ) {
+    while (ultima.length && ctx.measureText(`${ultima}…`).width > 850) {
       ultima = ultima.slice(0, -1);
     }
 
@@ -571,7 +467,7 @@ function desenharMensagem(ctx, conteudo) {
   }
 
   visiveis.forEach((linha, indice) => {
-    ctx.fillText(linha, 130, 235 + indice * 39);
+    ctx.fillText(linha, 130, 260 + indice * 34);
   });
 
   ctx.restore();
@@ -582,15 +478,13 @@ function desenharRodape(ctx) {
 
   ctx.strokeStyle = 'rgba(190, 15, 55, 0.65)';
   ctx.lineWidth = 2;
-
   ctx.beginPath();
-  ctx.moveTo(125, 335);
-  ctx.lineTo(1075, 335);
+  ctx.moveTo(125, 345);
+  ctx.lineTo(1075, 345);
   ctx.stroke();
 
   ctx.strokeStyle = '#E8C6D0';
   ctx.lineWidth = 3;
-
   arredondar(ctx, 160, 365, 48, 35, 13);
   ctx.stroke();
 
@@ -609,7 +503,7 @@ function desenharRodape(ctx) {
   }
 
   ctx.fillStyle = CORES.secundario;
-  ctx.font = '21px sans-serif';
+  ctx.font = '19px sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillText('há poucos segundos', 1040, 385);
@@ -635,12 +529,9 @@ export async function gerarImagemTellonym({
     ? null
     : await carregarImagem(autor?.avatar);
 
-  desenharAutor(ctx, autor, anonimo, avatarAutor);
-
+  await desenharAutor(ctx, autor, anonimo, avatarAutor);
   await desenharDestinatarios(ctx, destinatarios);
-
   desenharMensagem(ctx, conteudo);
-
   desenharRodape(ctx);
 
   return canvas.toBuffer('image/png');
