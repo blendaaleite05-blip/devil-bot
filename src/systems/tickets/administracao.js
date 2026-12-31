@@ -18,6 +18,10 @@ import {
   publicarPainelTickets
 } from './painel.js';
 
+import {
+  criarPainelAssuntosTickets
+} from './assuntos.js';
+
 function criarEmbed(configuracao) {
   const canalTickets = configuracao.canais.ticketsId
     ? `<#${configuracao.canais.ticketsId}>`
@@ -35,24 +39,20 @@ function criarEmbed(configuracao) {
     ? `<@&${configuracao.suporte.cargoId}>`
     : 'Não configurado';
 
-  const painelPublicado = configuracao.painel.mensagemId
-    ? '🟢 Publicado'
-    : '🔴 Ainda não publicado';
-
   return new EmbedBuilder()
     .setColor(configuracao.painel.cor || '#8B1E3F')
     .setTitle('DIABAS — CENTRAL DE TICKETS')
     .setDescription(
-      'Configure o sistema de atendimento da comunidade diretamente por este painel.\n\n' +
+      'Configure o sistema de atendimento diretamente por este painel.\n\n' +
       `**Sistema:** ${configuracao.ativo ? '🟢 Ativado' : '🔴 Desativado'}\n` +
-      `**Painel de abertura:** ${painelPublicado}\n\n` +
+      `**Painel de abertura:** ${configuracao.painel.mensagemId ? '🟢 Publicado' : '🔴 Não publicado'}\n\n` +
       '**CANAIS E CATEGORIA**\n' +
       `**Canal de tickets:** ${canalTickets}\n` +
       `**Categoria SUPORTE:** ${categoria}\n` +
       `**Canal de avaliações:** ${canalAvaliacoes}\n\n` +
       '**EQUIPE**\n' +
       `**Cargo de suporte:** ${cargoSuporte}\n\n` +
-      'Use os seletores para configurar os canais e o cargo. Depois, publique o painel de abertura para que os membros possam criar seus atendimentos.'
+      `**Assuntos cadastrados:** ${configuracao.assuntos.length}/25`
     )
     .setFooter({
       text: 'DEVIL BOT • Administração de tickets'
@@ -89,27 +89,24 @@ export async function criarPainelAdministracaoTickets(guildId) {
     .setMinValues(1)
     .setMaxValues(1);
 
-  const botoes = new ActionRowBuilder()
-    .addComponents(
-      new ButtonBuilder()
-        .setCustomId('tickets:admin:publicar')
-        .setLabel('Publicar painel de abertura')
-        .setStyle(ButtonStyle.Success),
-      new ButtonBuilder()
-        .setCustomId('tickets:admin:alternar')
-        .setLabel(
-          configuracao.ativo ? 'Desativar sistema' : 'Ativar sistema'
-        )
-        .setStyle(
-          configuracao.ativo
-            ? ButtonStyle.Danger
-            : ButtonStyle.Primary
-        ),
-      new ButtonBuilder()
-        .setCustomId('tickets:admin:atualizar')
-        .setLabel('Atualizar painel')
-        .setStyle(ButtonStyle.Secondary)
-    );
+  const botoes = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('tickets:admin:publicar')
+      .setLabel('Publicar painel')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('tickets:admin:assuntos')
+      .setLabel('Gerenciar assuntos')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('tickets:admin:alternar')
+      .setLabel(configuracao.ativo ? 'Desativar sistema' : 'Ativar sistema')
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId('tickets:admin:atualizar')
+      .setLabel('Atualizar')
+      .setStyle(ButtonStyle.Secondary)
+  );
 
   return {
     embeds: [criarEmbed(configuracao)],
@@ -143,10 +140,8 @@ export async function processarAdministracaoTickets(interaction) {
   );
 
   if (interaction.isChannelSelectMenu()) {
-    const canalId = interaction.values[0];
-
     const canal = await interaction.guild.channels
-      .fetch(canalId)
+      .fetch(interaction.values[0])
       .catch(() => null);
 
     if (!canal) {
@@ -165,7 +160,6 @@ export async function processarAdministracaoTickets(interaction) {
         });
         return true;
       }
-
       configuracao.canais.ticketsId = canal.id;
     }
 
@@ -177,7 +171,6 @@ export async function processarAdministracaoTickets(interaction) {
         });
         return true;
       }
-
       configuracao.canais.categoriaId = canal.id;
     }
 
@@ -189,19 +182,13 @@ export async function processarAdministracaoTickets(interaction) {
         });
         return true;
       }
-
       configuracao.canais.avaliacoesId = canal.id;
     }
 
-    await salvarConfiguracaoTickets(
-      interaction.guild.id,
-      configuracao
-    );
-
+    await salvarConfiguracaoTickets(interaction.guild.id, configuracao);
     await interaction.update(
       await criarPainelAdministracaoTickets(interaction.guild.id)
     );
-
     return true;
   }
 
@@ -223,20 +210,23 @@ export async function processarAdministracaoTickets(interaction) {
     }
 
     configuracao.suporte.cargoId = cargo.id;
-
-    await salvarConfiguracaoTickets(
-      interaction.guild.id,
-      configuracao
-    );
+    await salvarConfiguracaoTickets(interaction.guild.id, configuracao);
 
     await interaction.update(
       await criarPainelAdministracaoTickets(interaction.guild.id)
     );
-
     return true;
   }
 
   if (!interaction.isButton()) return true;
+
+  if (interaction.customId === 'tickets:admin:assuntos') {
+    await interaction.reply({
+      ...await criarPainelAssuntosTickets(interaction.guild.id),
+      ephemeral: true
+    });
+    return true;
+  }
 
   if (interaction.customId === 'tickets:admin:atualizar') {
     await interaction.update(
@@ -268,12 +258,10 @@ export async function processarAdministracaoTickets(interaction) {
       );
     } catch (erro) {
       console.error('Erro ao publicar painel de tickets:', erro);
-
       await interaction.editReply(
         `Não foi possível publicar o painel: ${erro.message}`
       );
     }
-
     return true;
   }
 
@@ -281,30 +269,18 @@ export async function processarAdministracaoTickets(interaction) {
     if (!configuracao.ativo) {
       const faltando = [];
 
-      if (!configuracao.canais.ticketsId) {
-        faltando.push('canal de atendimento');
+      if (!configuracao.canais.ticketsId) faltando.push('canal de atendimento');
+      if (!configuracao.canais.categoriaId) faltando.push('categoria SUPORTE');
+      if (!configuracao.canais.avaliacoesId) faltando.push('canal de avaliações');
+      if (!configuracao.suporte.cargoId) faltando.push('cargo de suporte');
+      if (!configuracao.painel.mensagemId) faltando.push('publicação do painel');
+      if (!configuracao.assuntos.some(assunto => assunto.ativo)) {
+        faltando.push('pelo menos um assunto ativo');
       }
 
-      if (!configuracao.canais.categoriaId) {
-        faltando.push('categoria SUPORTE');
-      }
-
-      if (!configuracao.canais.avaliacoesId) {
-        faltando.push('canal de avaliações');
-      }
-
-      if (!configuracao.suporte.cargoId) {
-        faltando.push('cargo de suporte');
-      }
-
-      if (!configuracao.painel.mensagemId) {
-        faltando.push('publicação do painel de abertura');
-      }
-
-      if (faltando.length > 0) {
+      if (faltando.length) {
         await interaction.reply({
-          content: 'Antes de ativar, configure: ' +
-            faltando.join(', ') + '.',
+          content: 'Antes de ativar, configure: ' + faltando.join(', ') + '.',
           ephemeral: true
         });
         return true;
@@ -312,16 +288,11 @@ export async function processarAdministracaoTickets(interaction) {
     }
 
     configuracao.ativo = !configuracao.ativo;
-
-    await salvarConfiguracaoTickets(
-      interaction.guild.id,
-      configuracao
-    );
+    await salvarConfiguracaoTickets(interaction.guild.id, configuracao);
 
     await interaction.update(
       await criarPainelAdministracaoTickets(interaction.guild.id)
     );
-
     return true;
   }
 
