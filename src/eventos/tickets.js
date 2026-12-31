@@ -4,6 +4,10 @@ import {
 } from '../systems/tickets/administracao.js';
 
 import {
+  processarAssuntosTickets
+} from '../systems/tickets/assuntos.js';
+
+import {
   processarAberturaTicket
 } from '../systems/tickets/abertura.js';
 
@@ -35,6 +39,8 @@ export async function executar(interaction, client) {
     globalThis.__devilClient = client;
 
     if (await processarAdministracaoTickets(interaction)) return;
+
+    if (await processarAssuntosTickets(interaction)) return;
 
     if (await processarAberturaTicket(interaction)) return;
 
