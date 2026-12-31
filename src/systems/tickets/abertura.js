@@ -124,3 +124,66 @@ export async function processarAberturaTicket(interaction) {
 
       return true;
     }
+
+    ticket = await criarRegistroTicket({
+      guildId: guild.id,
+      canalPaiId: canalPai.id,
+      solicitanteId: interaction.user.id,
+      assuntoId: assunto.id,
+      assuntoNome: assunto.nome
+    });
+
+    thread = await criarThreadTicket({
+      guild,
+      canalPaiId: canalPai.id,
+      numero: ticket.numero,
+      nomeSolicitante: membro.user.username,
+      solicitanteId: interaction.user.id
+    });
+
+    await registrarThreadTicket(
+      ticket.id,
+      thread.id
+    );
+
+    await enviarMensagemInicialTicket({
+      thread,
+      ticket,
+      solicitante: interaction.user,
+      configuracao
+    });
+
+    await interaction.editReply(
+      `Seu atendimento foi aberto com sucesso: ${thread}`
+    );
+
+    return true;
+
+  } catch (erro) {
+    console.error(
+      'Erro ao abrir ticket:',
+      erro
+    );
+
+    if (ticket) {
+      await fecharRegistroTicket({
+        ticketId: ticket.id,
+        guildId: interaction.guild.id,
+        autorId: interaction.user.id,
+        motivo: 'Falha durante a abertura do ticket.'
+      }).catch(console.error);
+    }
+
+    if (thread) {
+      await thread.delete(
+        'Falha durante a abertura do ticket.'
+      ).catch(console.error);
+    }
+
+    await interaction.editReply(
+      'Não foi possível abrir seu atendimento. Tente novamente ou avise a administração.'
+    ).catch(() => {});
+
+    return true;
+  }
+}
