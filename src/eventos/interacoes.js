@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   UserSelectMenuBuilder,
@@ -20,7 +19,10 @@ import {
 
 import {
   validarCodigo,
-  concluirVerificacaoComCodigo
+  concluirVerificacaoComCodigo,
+  consultarBloqueioCodigo,
+  registrarFalhaCodigo,
+  limparTentativasCodigo
 } from '../systems/verification/codigo.js';
 
 import {
@@ -251,7 +253,10 @@ async function processarCodigo(interaction) {
   let cargoAdicionado = false;
 
   try {
-    const recursos = await obterRecursos(interaction.guild.id);
+    const guildId = interaction.guild.id;
+    const discordId = interaction.user.id;
+
+    const recursos = await obterRecursos(guildId);
 
     if (!recursos.permitirCodigo) {
       return interaction.editReply({
@@ -259,13 +264,8 @@ async function processarCodigo(interaction) {
       });
     }
 
-    const codigo = interaction.fields
-      .getTextInputValue('codigo')
-      .trim()
-      .toUpperCase();
-
     const configuracao = await obterConfiguracao(
-      interaction.guild.id,
+      guildId,
       'cargo_verificado'
     );
 
@@ -288,21 +288,13 @@ async function processarCodigo(interaction) {
       });
     }
 
-    membro = await interaction.guild.members.fetch(
-      interaction.user.id
-    );
+    membro = await interaction.guild.members.fetch(discordId);
 
     if (membro.roles.cache.has(cargo.id)) {
+      await limparTentativasCodigo(guildId, discordId);
+
       return interaction.editReply({
         content: 'Você já possui acesso liberado ao servidor.'
-      });
-    }
-
-    const validacao = await validarCodigo(codigo);
-
-    if (!validacao.valido) {
-      return interaction.editReply({
-        content: validacao.motivo
       });
     }
 
@@ -324,6 +316,44 @@ async function processarCodigo(interaction) {
       });
     }
 
+    const bloqueio = await consultarBloqueioCodigo(
+      guildId,
+      discordId
+    );
+
+    if (bloqueio.bloqueado) {
+      return interaction.editReply({
+        content:
+          'Você atingiu o limite de tentativas. Aguarde o fim do bloqueio de 15 minutos para tentar novamente.'
+      });
+    }
+
+    const codigo = interaction.fields
+      .getTextInputValue('codigo')
+      .trim()
+      .toUpperCase();
+
+    const validacao = await validarCodigo(codigo);
+
+    if (!validacao.valido) {
+      const falha = await registrarFalhaCodigo(
+        guildId,
+        discordId
+      );
+
+      if (falha.bloqueado) {
+        return interaction.editReply({
+          content:
+            'Você atingiu 5 tentativas incorretas. A verificação por código foi bloqueada por 15 minutos.'
+        });
+      }
+
+      return interaction.editReply({
+        content:
+          `${validacao.motivo} Tentativas incorretas: ${falha.tentativas}/5.`
+      });
+    }
+
     await membro.roles.add(
       cargo,
       'Verificação concluída por código de acesso.'
@@ -334,8 +364,8 @@ async function processarCodigo(interaction) {
     try {
       await concluirVerificacaoComCodigo(
         validacao.codigoId,
-        interaction.guild.id,
-        interaction.user.id
+        guildId,
+        discordId
       );
     } catch (erro) {
       await membro.roles.remove(
@@ -352,6 +382,8 @@ async function processarCodigo(interaction) {
 
       throw erro;
     }
+
+    await limparTentativasCodigo(guildId, discordId);
 
     await interaction.editReply({
       content:
