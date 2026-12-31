@@ -1,3 +1,4 @@
+
 import {
   AttachmentBuilder
 } from 'discord.js';
@@ -9,7 +10,8 @@ import {
 } from './operacoes.js';
 
 import {
-  obterConfiguracaoTickets
+  obterConfiguracaoTickets,
+  membroTemCargoSuporte
 } from './configuracao.js';
 
 import {
@@ -43,7 +45,7 @@ export async function gerarTranscricao(thread, configuracao) {
 
   const ticket = await buscarTicketPorThread(thread.id);
 
-  let edicoesPorMensagem = new Map();
+  const edicoesPorMensagem = new Map();
 
   if (
     configuracao.transcricao.incluirEdicoes &&
@@ -97,7 +99,9 @@ export async function gerarTranscricao(thread, configuracao) {
       linhas.push('Anexos:');
 
       for (const anexo of mensagem.attachments.values()) {
-        linhas.push(`${anexo.name || 'Arquivo'}: ${anexo.url}`);
+        linhas.push(
+          `${anexo.name || 'Arquivo'}: ${anexo.url}`
+        );
       }
     }
 
@@ -118,10 +122,14 @@ export async function gerarTranscricao(thread, configuracao) {
           );
 
           linhas.push('Conteúdo anterior:');
-          linhas.push(edicao.conteudo_anterior || '(mensagem vazia)');
+          linhas.push(
+            edicao.conteudo_anterior || '(mensagem vazia)'
+          );
 
           linhas.push('Conteúdo novo:');
-          linhas.push(edicao.conteudo_novo || '(mensagem vazia)');
+          linhas.push(
+            edicao.conteudo_novo || '(mensagem vazia)'
+          );
 
           linhas.push('------------------------------');
         }
@@ -136,6 +144,7 @@ export async function gerarTranscricao(thread, configuracao) {
 
     linhas.push('');
   }
+
   linhas.push('========================================');
   linhas.push('Fim da transcrição.');
 
@@ -203,9 +212,10 @@ export async function processarSalvarTicket(interaction) {
       interaction.user.id
     );
 
-    const ehSuporte =
-      configuracao.suporte.cargoId &&
-      membro.roles.cache.has(configuracao.suporte.cargoId);
+    const ehSuporte = membroTemCargoSuporte(
+      membro,
+      configuracao
+    );
 
     if (!ehSolicitante && !ehProprietaria && !ehSuporte) {
       await interaction.editReply(
