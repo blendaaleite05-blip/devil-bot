@@ -32,6 +32,7 @@ import { processarFormatoEditor } from '../systems/verification/editor/formato.j
 import { processarPublicacaoEditor } from '../systems/verification/editor/publicacao.js';
 import { processarEdicaoEditor } from '../systems/verification/editor/editar.js';
 
+import { processarAdministracaoTellonym } from '../systems/tellonym/administracao.js';
 import { processarInteracaoTellonym } from '../systems/tellonym/fluxo.js';
 
 export const nome = 'interactionCreate';
@@ -409,6 +410,7 @@ async function processarCodigo(interaction) {
 
 export async function executar(interaction) {
   try {
+    if (await processarAdministracaoTellonym(interaction)) return;
     if (await processarInteracaoTellonym(interaction)) return;
 
     if (interaction.customId?.startsWith('verificacao_editor:')) {
