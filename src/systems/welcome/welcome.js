@@ -10,11 +10,11 @@ import {
 
 import {
   verificarProprietariaMensagem
-} from '../utils/permissoes.js';
+} from '../../utils/permissoes.js';
 
 import {
   obterConfiguracaoWelcome
-} from '../systems/welcome/index.js';
+} from './index.js';
 
 export const nome = 'welcome';
 
