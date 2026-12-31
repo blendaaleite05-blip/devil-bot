@@ -1,6 +1,21 @@
 
+import { PermissionFlagsBits } from 'discord.js';
+
 import { banco } from '../../database/conexao.js';
 import { obterConfiguracao } from '../configuracoes/index.js';
+
+async function responderAviso(interaction, mensagem) {
+  const resposta = {
+    content: mensagem,
+    ephemeral: true
+  };
+
+  if (interaction.deferred || interaction.replied) {
+    await interaction.followUp(resposta).catch(() => {});
+  } else {
+    await interaction.reply(resposta).catch(() => {});
+  }
+}
 
 export async function processarResposta(interaction) {
   const partes = interaction.customId?.split(':');
@@ -20,14 +35,18 @@ export async function processarResposta(interaction) {
     return false;
   }
 
-  const conexao = await banco.connect();
-
+  let conexao;
   let transacaoConfirmada = false;
   let cargoAdicionado = false;
   let membroDiscord = null;
   let cargoId = null;
 
   try {
+    // Reconhece o clique imediatamente no Discord.
+    await interaction.deferUpdate();
+
+    conexao = await banco.connect();
+
     await conexao.query('BEGIN');
 
     const resultado = await conexao.query(
@@ -41,10 +60,10 @@ export async function processarResposta(interaction) {
     if (resultado.rows.length === 0) {
       await conexao.query('ROLLBACK');
 
-      await interaction.reply({
-        content: 'Essa solicitação não existe.',
-        ephemeral: true
-      });
+      await responderAviso(
+        interaction,
+        'Essa solicitação não existe.'
+      );
 
       return true;
     }
@@ -54,10 +73,10 @@ export async function processarResposta(interaction) {
     if (solicitacao.metodo !== 'indicacao') {
       await conexao.query('ROLLBACK');
 
-      await interaction.reply({
-        content: 'Essa solicitação não pertence ao sistema de indicação.',
-        ephemeral: true
-      });
+      await responderAviso(
+        interaction,
+        'Essa solicitação não pertence ao sistema de indicação.'
+      );
 
       return true;
     }
@@ -65,10 +84,10 @@ export async function processarResposta(interaction) {
     if (solicitacao.indicador_id !== interaction.user.id) {
       await conexao.query('ROLLBACK');
 
-      await interaction.reply({
-        content: 'Somente a pessoa responsável pela indicação pode responder.',
-        ephemeral: true
-      });
+      await responderAviso(
+        interaction,
+        'Somente a pessoa responsável pela indicação pode responder.'
+      );
 
       return true;
     }
@@ -76,10 +95,10 @@ export async function processarResposta(interaction) {
     if (solicitacao.status !== 'pendente') {
       await conexao.query('ROLLBACK');
 
-      await interaction.reply({
-        content: 'Essa solicitação já foi respondida ou encerrada.',
-        ephemeral: true
-      });
+      await responderAviso(
+        interaction,
+        'Essa solicitação já foi respondida ou encerrada.'
+      );
 
       return true;
     }
@@ -99,7 +118,7 @@ export async function processarResposta(interaction) {
       await conexao.query('COMMIT');
       transacaoConfirmada = true;
 
-      await interaction.update({
+      await interaction.editReply({
         content: 'Essa solicitação expirou e não pode mais ser respondida.',
         embeds: [],
         components: []
@@ -116,7 +135,9 @@ export async function processarResposta(interaction) {
 
     if (acao === 'autorizar') {
       if (!solicitacao.guild_id) {
-        throw new Error('A solicitação não possui servidor registrado.');
+        throw new Error(
+          'A solicitação não possui servidor registrado.'
+        );
       }
 
       const guild = await interaction.client.guilds.fetch(
@@ -133,25 +154,35 @@ export async function processarResposta(interaction) {
         : configuracaoCargo?.cargoId ?? configuracaoCargo?.id;
 
       if (!cargoId) {
-        throw new Error('O cargo de membro verificado ainda não foi configurado.');
+        throw new Error(
+          'O cargo de membro verificado ainda não foi configurado.'
+        );
       }
 
       const cargo = await guild.roles.fetch(cargoId);
 
       if (!cargo) {
-        throw new Error('O cargo de membro verificado não existe mais.');
+        throw new Error(
+          'O cargo de membro verificado não existe mais.'
+        );
       }
 
       const botMembro = await guild.members.fetchMe();
 
-      if (!botMembro.permissions.has('ManageRoles')) {
-        throw new Error('O bot precisa da permissão Gerenciar Cargos.');
+      if (!botMembro.permissions.has(
+        PermissionFlagsBits.ManageRoles
+      )) {
+        throw new Error(
+          'O bot precisa da permissão Gerenciar Cargos.'
+        );
       }
 
       if (
         botMembro.roles.highest.comparePositionTo(cargo) <= 0
       ) {
-        throw new Error('O cargo do bot precisa estar acima do cargo de verificado.');
+        throw new Error(
+          'O cargo do bot precisa estar acima do cargo de verificado.'
+        );
       }
 
       membroDiscord = await guild.members.fetch(
@@ -197,7 +228,7 @@ export async function processarResposta(interaction) {
     await conexao.query('COMMIT');
     transacaoConfirmada = true;
 
-    await interaction.update({
+    await interaction.editReply({
       content: acao === 'autorizar'
         ? 'A solicitação foi autorizada! O acesso foi liberado.'
         : 'A solicitação foi recusada.',
@@ -209,38 +240,47 @@ export async function processarResposta(interaction) {
       await interaction.channel.delete(
         `Solicitação ${novoStatus}`
       ).catch(erro => {
-        console.error('Não foi possível apagar o canal:', erro.message);
+        console.error(
+          'Não foi possível apagar o canal:',
+          erro.message
+        );
       });
     }
 
     return true;
 
   } catch (erro) {
-    if (!transacaoConfirmada) {
+    if (conexao && !transacaoConfirmada) {
       await conexao.query('ROLLBACK').catch(() => {});
 
       if (cargoAdicionado && membroDiscord && cargoId) {
         await membroDiscord.roles.remove(
           cargoId,
           'Reversão: falha ao registrar a aprovação no banco'
-        ).catch(() => {});
+        ).catch(remocaoErro => {
+          console.error(
+            'Não foi possível reverter o cargo:',
+            remocaoErro
+          );
+        });
       }
     }
 
-    console.error('Erro ao processar resposta da verificação:', erro);
+    console.error(
+      'Erro ao processar resposta da verificação:',
+      erro
+    );
 
-    if (!interaction.replied && !interaction.deferred) {
-      await interaction.reply({
-        content: transacaoConfirmada
-          ? 'A decisão foi registrada, mas houve um problema ao atualizar a mensagem.'
-          : 'Não foi possível concluir a solicitação. A equipe responsável deverá verificar o ocorrido.',
-        ephemeral: true
-      }).catch(() => {});
-    }
+    await responderAviso(
+      interaction,
+      transacaoConfirmada
+        ? 'A decisão foi registrada, mas houve um problema ao atualizar a mensagem.'
+        : 'Não foi possível concluir a solicitação. A equipe responsável deverá verificar o ocorrido.'
+    );
 
     return true;
 
   } finally {
-    conexao.release();
+    conexao?.release();
   }
 }
