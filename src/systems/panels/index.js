@@ -1,0 +1,199 @@
+
+import { randomUUID } from 'node:crypto';
+
+import {
+  salvarConfiguracao,
+  obterConfiguracao
+} from '../configuracoes/index.js';
+
+import {
+  criarConfiguracaoPainelPadrao,
+  normalizarConfiguracaoPainel
+} from './configuracao.js';
+
+function chaveRascunho(ownerId) {
+  return `painel:rascunho:${ownerId}`;
+}
+
+export async function obterRascunhoPainel(guildId, ownerId) {
+  const salvo = await obterConfiguracao(
+    guildId,
+    chaveRascunho(ownerId)
+  );
+
+  if (!salvo) {
+    return criarRascunhoPainel(guildId, ownerId);
+  }
+
+  return normalizarConfiguracaoPainel(salvo);
+}
+
+export async function criarRascunhoPainel(guildId, ownerId) {
+  const configuracao = criarConfiguracaoPainelPadrao(
+    guildId,
+    ownerId
+  );
+
+  await salvarRascunhoPainel(configuracao);
+
+  return configuracao;
+}
+
+export async function salvarRascunhoPainel(configuracao) {
+  if (!configuracao?.guildId || !configuracao?.ownerId) {
+    throw new Error('Dados do painel incompletos.');
+  }
+
+  const normalizada = normalizarConfiguracaoPainel(configuracao);
+
+  normalizada.atualizadoEm = new Date().toISOString();
+
+  await salvarConfiguracao(
+    normalizada.guildId,
+    chaveRascunho(normalizada.ownerId),
+    normalizada
+  );
+
+  return normalizada;
+}
+
+export async function adicionarElementoPainel(
+  configuracao,
+  tipo,
+  dados = {}
+) {
+  const permitidos = [
+    'texto',
+    'imagem',
+    'separador',
+    'botao',
+    'galeria'
+  ];
+
+  if (!permitidos.includes(tipo)) {
+    throw new Error('Tipo de elemento não permitido.');
+  }
+
+  const painel = normalizarConfiguracaoPainel(configuracao);
+
+  const elemento = {
+    id: randomUUID(),
+    tipo,
+    ativo: true,
+    ...dados
+  };
+
+  painel.elementos.push(elemento);
+
+  return salvarRascunhoPainel(painel);
+}
+
+export async function editarElementoPainel(
+  configuracao,
+  elementoId,
+  alteracoes = {}
+) {
+  const painel = normalizarConfiguracaoPainel(configuracao);
+
+  const indice = painel.elementos.findIndex(
+    elemento => elemento.id === elementoId
+  );
+
+  if (indice === -1) {
+    throw new Error('Elemento não encontrado.');
+  }
+
+  const elementoAtual = painel.elementos[indice];
+
+  painel.elementos[indice] = {
+    ...elementoAtual,
+    ...alteracoes,
+    id: elementoAtual.id,
+    tipo: elementoAtual.tipo
+  };
+
+  return salvarRascunhoPainel(painel);
+}
+
+export async function removerElementoPainel(
+  configuracao,
+  elementoId
+) {
+  const painel = normalizarConfiguracaoPainel(configuracao);
+
+  painel.elementos = painel.elementos.filter(
+    elemento => elemento.id !== elementoId
+  );
+
+  return salvarRascunhoPainel(painel);
+}
+
+export async function reorganizarElementosPainel(
+  configuracao,
+  ordemIds
+) {
+  const painel = normalizarConfiguracaoPainel(configuracao);
+
+  if (!Array.isArray(ordemIds)) {
+    throw new Error('A ordem dos elementos é inválida.');
+  }
+
+  const elementos = new Map(
+    painel.elementos.map(elemento => [elemento.id, elemento])
+  );
+
+  if (
+    ordemIds.length !== painel.elementos.length ||
+    new Set(ordemIds).size !== ordemIds.length ||
+    ordemIds.some(id => !elementos.has(id))
+  ) {
+    throw new Error('A nova ordem dos elementos é inválida.');
+  }
+
+  painel.elementos = ordemIds.map(id => elementos.get(id));
+
+  return salvarRascunhoPainel(painel);
+}
+
+export async function atualizarAparenciaPainel(
+  configuracao,
+  alteracoes = {}
+) {
+  const painel = normalizarConfiguracaoPainel(configuracao);
+
+  painel.aparencia = {
+    ...painel.aparencia,
+    ...alteracoes
+  };
+
+  return salvarRascunhoPainel(painel);
+}
+
+export async function atualizarOrganizacaoPainel(
+  configuracao,
+  alteracoes = {}
+) {
+  const painel = normalizarConfiguracaoPainel(configuracao);
+
+  painel.organizacao = {
+    ...painel.organizacao,
+    ...alteracoes
+  };
+
+  return salvarRascunhoPainel(painel);
+}
+
+export async function alterarFormatoPainel(
+  configuracao,
+  formato
+) {
+  if (!['embed', 'container'].includes(formato)) {
+    throw new Error('Formato de painel inválido.');
+  }
+
+  const painel = normalizarConfiguracaoPainel(configuracao);
+
+  painel.formato = formato;
+
+  return salvarRascunhoPainel(painel);
+}
