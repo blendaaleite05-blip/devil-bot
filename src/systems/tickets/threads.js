@@ -95,6 +95,21 @@ export async function criarThreadTicket({
   try {
     await thread.members.add(solicitanteId);
 
+    const proprietariaId = process.env.OWNER_ID;
+
+    if (
+      proprietariaId &&
+      proprietariaId !== solicitanteId
+    ) {
+      const proprietaria = await guild.members.fetch(
+        proprietariaId
+      ).catch(() => null);
+
+      if (proprietaria) {
+        await thread.members.add(proprietaria.id);
+      }
+    }
+
     const membros = await guild.members.fetch();
 
     const equipeSuporte = membros.filter(membro =>
@@ -104,6 +119,8 @@ export async function criarThreadTicket({
     );
 
     for (const membro of equipeSuporte.values()) {
+      if (membro.id === solicitanteId) continue;
+
       await thread.members.add(membro.id);
     }
 
