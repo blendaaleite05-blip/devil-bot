@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -29,13 +30,29 @@ function criarCampo(id, nome, valor, limite = 80) {
     .setMaxLength(limite)
     .setRequired(false);
 
-  if (valor) campo.setValue(String(valor));
+  if (valor) {
+    campo.setValue(String(valor));
+  }
 
   return new ActionRowBuilder().addComponents(campo);
 }
 
 export async function processarBotoesEditor(interaction) {
   if (!interaction.customId?.startsWith('verificacao_editor:')) {
+    return false;
+  }
+
+  const acao = interaction.customId.split(':')[1];
+
+  const acoesDoEditor = [
+    'botoes',
+    'editar_indicacao',
+    'editar_codigo',
+    'salvar_botao_indicacao',
+    'salvar_botao_codigo'
+  ];
+
+  if (!acoesDoEditor.includes(acao)) {
     return false;
   }
 
@@ -47,8 +64,15 @@ export async function processarBotoesEditor(interaction) {
     return true;
   }
 
-  const acao = interaction.customId.split(':')[1];
+  if (!interaction.guildId) {
+    await interaction.reply({
+      content: 'Este editor só pode ser utilizado dentro do servidor.',
+      ephemeral: true
+    });
+    return true;
+  }
 
+  // ESCOLHER BOTÃO
   if (interaction.isButton() && acao === 'botoes') {
     const linha = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
@@ -71,6 +95,7 @@ export async function processarBotoesEditor(interaction) {
     return true;
   }
 
+  // ABRIR EDIÇÃO
   if (
     interaction.isButton() &&
     ['editar_indicacao', 'editar_codigo'].includes(acao)
@@ -94,13 +119,14 @@ export async function processarBotoesEditor(interaction) {
     modal.addComponents(
       criarCampo('texto', 'Texto do botão', botao.texto),
       criarCampo('emoji', 'Emoji (opcional)', botao.emoji || ''),
-      criarCampo('estilo', 'Estilo: primary, secondary, success ou danger', botao.estilo)
+      criarCampo('estilo', 'Estilo do botão', botao.estilo)
     );
 
     await interaction.showModal(modal);
     return true;
   }
 
+  // SALVAR EDIÇÃO
   if (
     interaction.isModalSubmit() &&
     ['salvar_botao_indicacao', 'salvar_botao_codigo'].includes(acao)
@@ -132,7 +158,7 @@ export async function processarBotoesEditor(interaction) {
 
     if (!estilos[estilo]) {
       await interaction.reply({
-        content: 'Estilo inválido. Use primary, secondary, success ou danger.',
+        content: 'Estilo inválido. Utilize primary, secondary, success ou danger.',
         ephemeral: true
       });
       return true;
