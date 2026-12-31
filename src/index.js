@@ -6,6 +6,7 @@ import { banco, testarConexao } from './database/conexao.js';
 import { criarTabelas } from './database/tabelas.js';
 import { carregarComandos } from './comandos/index.js';
 import { carregarEventos } from './eventos/index.js';
+import { prepararVerificacao } from './sistemas/verificação/banco.js';
 
 const client = new Client({
   intents: [
@@ -19,7 +20,9 @@ const client = new Client({
 async function iniciarBot() {
   try {
     await testarConexao();
+
     await criarTabelas();
+    await prepararVerificacao();
 
     await carregarComandos();
     await carregarEventos(client);
