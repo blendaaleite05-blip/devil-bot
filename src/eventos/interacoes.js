@@ -32,6 +32,8 @@ import { processarFormatoEditor } from '../systems/verification/editor/formato.j
 import { processarPublicacaoEditor } from '../systems/verification/editor/publicacao.js';
 import { processarEdicaoEditor } from '../systems/verification/editor/editar.js';
 
+import { processarInteracaoTellonym } from '../systems/tellonym/fluxo.js';
+
 export const nome = 'interactionCreate';
 
 async function responderErro(interaction, mensagem) {
@@ -359,8 +361,6 @@ async function processarCodigo(interaction) {
 
     await limparTentativasCodigo(guildId, discordId);
 
-    // A aprovação já foi registrada. A falha na mensagem de entrada
-    // não deve desfazer nem impedir a verificação.
     await enviarMensagemEntrada(
       interaction.guild,
       membro
@@ -409,6 +409,8 @@ async function processarCodigo(interaction) {
 
 export async function executar(interaction) {
   try {
+    if (await processarInteracaoTellonym(interaction)) return;
+
     if (interaction.customId?.startsWith('verificacao_editor:')) {
       if (await processarBotoesEditor(interaction)) return;
       if (await processarRecursosEditor(interaction)) return;
