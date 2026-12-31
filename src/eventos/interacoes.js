@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   UserSelectMenuBuilder,
@@ -9,14 +8,8 @@ import {
 } from 'discord.js';
 
 import { processarResposta } from '../systems/verification/resposta.js';
-
-import {
-  criarIndicacao
-} from '../systems/verification/indicacao.js';
-
-import {
-  enviarSolicitacao
-} from '../systems/verification/solicitacao.js';
+import { criarIndicacao } from '../systems/verification/indicacao.js';
+import { enviarSolicitacao } from '../systems/verification/solicitacao.js';
 
 import {
   validarCodigo,
@@ -26,37 +19,14 @@ import {
   limparTentativasCodigo
 } from '../systems/verification/codigo.js';
 
-import {
-  obterConfiguracao
-} from '../systems/configuracoes/index.js';
-
-import {
-  obterPainelVerificacao
-} from '../systems/verification/editor/banco.js';
-
-import {
-  processarInteracaoEditor
-} from '../systems/verification/editor/interacoes.js';
-
-import {
-  processarBotoesEditor
-} from '../systems/verification/editor/botoes.js';
-
-import {
-  processarRecursosEditor
-} from '../systems/verification/editor/recursos.js';
-
-import {
-  processarFormatoEditor
-} from '../systems/verification/editor/formato.js';
-
-import {
-  processarPublicacaoEditor
-} from '../systems/verification/editor/publicacao.js';
-
-import {
-  processarEdicaoEditor
-} from '../systems/verification/editor/editar.js';
+import { obterConfiguracao } from '../systems/configuracoes/index.js';
+import { obterPainelVerificacao } from '../systems/verification/editor/banco.js';
+import { processarInteracaoEditor } from '../systems/verification/editor/interacoes.js';
+import { processarBotoesEditor } from '../systems/verification/editor/botoes.js';
+import { processarRecursosEditor } from '../systems/verification/editor/recursos.js';
+import { processarFormatoEditor } from '../systems/verification/editor/formato.js';
+import { processarPublicacaoEditor } from '../systems/verification/editor/publicacao.js';
+import { processarEdicaoEditor } from '../systems/verification/editor/editar.js';
 
 export const nome = 'interactionCreate';
 
@@ -75,11 +45,9 @@ async function responderErro(interaction, mensagem) {
 
 async function obterRecursos(guildId) {
   const configuracao = await obterPainelVerificacao(guildId);
-
   return configuracao.recursos;
 }
 
-// ABRIR SELETOR DE INDICAÇÃO
 async function iniciarIndicacao(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -94,8 +62,7 @@ async function iniciarIndicacao(interaction) {
     .setMinValues(1)
     .setMaxValues(1);
 
-  const linha = new ActionRowBuilder()
-    .addComponents(seletor);
+  const linha = new ActionRowBuilder().addComponents(seletor);
 
   await interaction.reply({
     content: 'Selecione o membro que indicou você.',
@@ -104,7 +71,6 @@ async function iniciarIndicacao(interaction) {
   });
 }
 
-// PROCESSAR INDICAÇÃO
 async function selecionarIndicador(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -178,7 +144,6 @@ async function selecionarIndicador(interaction) {
   }
 }
 
-// ABRIR FORMULÁRIO DE CÓDIGO
 async function iniciarCodigo(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -207,7 +172,6 @@ async function iniciarCodigo(interaction) {
   await interaction.showModal(modal);
 }
 
-// PROCESSAR CÓDIGO
 async function processarCodigo(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -303,7 +267,7 @@ async function processarCodigo(interaction) {
       .trim()
       .toUpperCase();
 
-    const validacao = await validarCodigo(codigo);
+    const validacao = await validarCodigo(codigo, guildId);
 
     if (!validacao.valido) {
       const falha = await registrarFalhaCodigo(
@@ -352,7 +316,6 @@ async function processarCodigo(interaction) {
       });
 
       cargoAdicionado = false;
-
       throw erro;
     }
 
