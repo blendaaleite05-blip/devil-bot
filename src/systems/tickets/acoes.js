@@ -37,78 +37,34 @@ export async function processarAcaoTicket(interaction) {
     return false;
   }
 
-  const ticketId = partes[2];
-
-  if (!interaction.guild) {
+  if (!interaction.guild || !interaction.channel?.isThread()) {
     await interaction.reply({
-      content: 'Essa ação só funciona dentro do servidor.',
+      content: 'Essa ação precisa ser realizada dentro do tópico do ticket.',
       ephemeral: true
     });
 
     return true;
   }
 
-  if (acao === 'adicionar_selecionado') {
-    if (interaction.user.id !== process.env.OWNER_ID) {
+  const ticketId = partes[2];
+
+  const configuracao = await obterConfiguracaoTickets(
+    interaction.guild.id
+  );
+
+  if (acao === 'adicionar_selecionado' || acao === 'adicionar') {
+    if (!configuracao.atendimento.permitirAdicionarMembro) {
       await interaction.reply({
-        content: 'Somente a proprietária pode adicionar membros.',
+        content: 'A opção de adicionar membros está desativada.',
         ephemeral: true
       });
 
       return true;
     }
 
-    await interaction.deferReply({ ephemeral: true });
-
-    const ticket = await buscarTicketPorId(ticketId);
-
-    if (
-      !ticket ||
-      ticket.guild_id !== interaction.guild.id ||
-      ticket.thread_id !== interaction.channelId ||
-      ticket.status !== 'aberto'
-    ) {
-      await interaction.editReply(
-        'Este ticket não existe ou já foi encerrado.'
-      );
-
-      return true;
-    }
-
-    const usuarioId = interaction.values[0];
-
-    try {
-      const membro = await adicionarMembroThread(
-        interaction.channel,
-        usuarioId
-      );
-
-      await registrarHistorico(
-        ticket.id,
-        interaction.guild.id,
-        interaction.user.id,
-        'membro_adicionado',
-        { usuarioId }
-      );
-
-      await interaction.editReply(
-        `${membro} foi adicionado ao ticket **#${String(ticket.numero).padStart(3, '0')}**.`
-      );
-    } catch (erro) {
-      console.error('Erro ao adicionar membro:', erro);
-
-      await interaction.editReply(
-        'Não foi possível adicionar esse membro ao ticket.'
-      );
-    }
-
-    return true;
-  }
-
-  if (acao === 'adicionar') {
     if (interaction.user.id !== process.env.OWNER_ID) {
       await interaction.reply({
-        content: 'Somente a proprietária pode adicionar membros aos tickets.',
+        content: 'Somente a proprietária pode adicionar membros.',
         ephemeral: true
       });
 
@@ -131,29 +87,68 @@ export async function processarAcaoTicket(interaction) {
       return true;
     }
 
-    const seletor = new UserSelectMenuBuilder()
-      .setCustomId(`ticket:adicionar_selecionado:${ticket.id}`)
-      .setPlaceholder('Escolha quem poderá participar...')
-      .setMinValues(1)
-      .setMaxValues(1);
+    if (acao === 'adicionar') {
+      const seletor = new UserSelectMenuBuilder()
+        .setCustomId(`ticket:adicionar_selecionado:${ticket.id}`)
+        .setPlaceholder('Escolha quem poderá participar...')
+        .setMinValues(1)
+        .setMaxValues(1);
 
-    const linha = new ActionRowBuilder()
-      .addComponents(seletor);
+      const linha = new ActionRowBuilder()
+        .addComponents(seletor);
 
-    await interaction.reply({
-      content: 'Selecione o membro que deseja adicionar ao atendimento:',
-      components: [linha],
-      ephemeral: true
-    });
+      await interaction.reply({
+        content: 'Selecione o membro que deseja adicionar ao atendimento:',
+        components: [linha],
+        ephemeral: true
+      });
+
+      return true;
+    }
+
+    if (!ehSelecao || !interaction.values?.[0]) {
+      await interaction.reply({
+        content: 'Não consegui identificar o membro selecionado.',
+        ephemeral: true
+      });
+
+      return true;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    const usuarioId = interaction.values[0];
+
+    try {
+      const membro = await adicionarMembroThread(
+        interaction.channel,
+        usuarioId
+      );
+
+      await registrarHistorico(
+        ticket.id,
+        interaction.guild.id,
+        interaction.user.id,
+        'membro_adicionado',
+        { usuarioId }
+      );
+
+      await interaction.editReply(
+        `${membro} foi adicionado ao ticket **#${String(ticket.numero).padStart(3, '0')}**.`
+      );
+
+    } catch (erro) {
+      console.error('Erro ao adicionar membro:', erro);
+
+      await interaction.editReply(
+        'Não foi possível adicionar esse membro ao ticket.'
+      );
+    }
 
     return true;
   }
 
   if (acao !== 'assumir' || !ehBotao) return false;
-
-  const configuracao = await obterConfiguracaoTickets(
-    interaction.guild.id
-  );
 
   if (!configuracao.ativo) {
     await interaction.reply({
