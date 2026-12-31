@@ -5,7 +5,8 @@ import {
 } from 'discord.js';
 
 import {
-  obterConfiguracaoTickets
+  obterConfiguracaoTickets,
+  membroTemCargoSuporte
 } from './configuracao.js';
 
 import {
@@ -35,25 +36,34 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Essa ação só funciona dentro do servidor.',
       ephemeral: true
     });
+
     return true;
   }
 
   const ticketId = partes[2];
-  const configuracao = await obterConfiguracaoTickets(interaction.guild.id);
 
-  const membro = await interaction.guild.members.fetch(interaction.user.id);
+  const configuracao = await obterConfiguracaoTickets(
+    interaction.guild.id
+  );
 
-  const ehProprietaria = interaction.user.id === process.env.OWNER_ID;
+  const membro = await interaction.guild.members.fetch(
+    interaction.user.id
+  );
 
-  const ehSuporte =
-    configuracao.suporte.cargoId &&
-    membro.roles.cache.has(configuracao.suporte.cargoId);
+  const ehProprietaria =
+    interaction.user.id === process.env.OWNER_ID;
+
+  const ehSuporte = membroTemCargoSuporte(
+    membro,
+    configuracao
+  );
 
   if (!ehProprietaria && !ehSuporte) {
     await interaction.reply({
       content: 'Somente a equipe de suporte pode transferir atendimentos.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -69,6 +79,7 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Este ticket não existe ou já foi encerrado.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -97,6 +108,7 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Essa pessoa já é a responsável pelo atendimento.',
       ephemeral: true
     });
+
     return true;
   }
 
@@ -109,24 +121,22 @@ export async function processarTransferenciaTicket(interaction) {
       content: 'Não encontrei esse membro no servidor.',
       ephemeral: true
     });
+
     return true;
   }
 
-  if (
-    !configuracao.suporte.cargoId ||
-    !novoResponsavel.roles.cache.has(configuracao.suporte.cargoId)
-  ) {
+  if (!membroTemCargoSuporte(novoResponsavel, configuracao)) {
     await interaction.reply({
-      content: 'Você precisa selecionar alguém que tenha o cargo de suporte.',
+      content: 'Você precisa selecionar alguém que tenha um dos cargos de suporte configurados.',
       ephemeral: true
     });
+
     return true;
   }
 
   await interaction.deferReply({ ephemeral: true });
 
   try {
-    // Garante que o novo responsável consiga acessar o tópico privado.
     await interaction.channel.members.add(novoResponsavelId);
 
     const atualizado = await transferirTicket(
@@ -140,6 +150,7 @@ export async function processarTransferenciaTicket(interaction) {
       await interaction.editReply(
         'Não foi possível transferir. O ticket pode ter sido encerrado.'
       );
+
       return true;
     }
 
