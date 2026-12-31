@@ -10,7 +10,8 @@ export async function criarThreadTicket({
   numero,
   nomeSolicitante,
   solicitanteId,
-  cargoSuporteId
+  cargoSuporteId,
+  cargosSuporteIds = []
 }) {
   const canalPai = await guild.channels.fetch(canalPaiId);
 
@@ -20,15 +21,34 @@ export async function criarThreadTicket({
     );
   }
 
-  if (!cargoSuporteId) {
-    throw new Error('O cargo de suporte não foi configurado.');
+  const cargosIds = [
+    ...new Set([
+      ...(Array.isArray(cargosSuporteIds)
+        ? cargosSuporteIds
+        : []),
+      cargoSuporteId
+    ].filter(Boolean))
+  ];
+
+  if (cargosIds.length === 0) {
+    throw new Error('Nenhum cargo de suporte foi configurado.');
   }
 
-  const cargoSuporte = await guild.roles.fetch(cargoSuporteId)
-    .catch(() => null);
+  const cargosValidos = [];
 
-  if (!cargoSuporte) {
-    throw new Error('O cargo de suporte não foi encontrado.');
+  for (const cargoId of cargosIds) {
+    const cargo = await guild.roles.fetch(cargoId)
+      .catch(() => null);
+
+    if (cargo) {
+      cargosValidos.push(cargo.id);
+    }
+  }
+
+  if (cargosValidos.length === 0) {
+    throw new Error(
+      'Nenhum dos cargos de suporte configurados foi encontrado.'
+    );
   }
 
   const botMembro = guild.members.me
@@ -77,8 +97,10 @@ export async function criarThreadTicket({
 
     const membros = await guild.members.fetch();
 
-    const equipeSuporte = membros.filter(
-      membro => membro.roles.cache.has(cargoSuporteId)
+    const equipeSuporte = membros.filter(membro =>
+      cargosValidos.some(cargoId =>
+        membro.roles.cache.has(cargoId)
+      )
     );
 
     for (const membro of equipeSuporte.values()) {
