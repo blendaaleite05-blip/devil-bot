@@ -1,4 +1,3 @@
-
 import {
   Client,
   GatewayIntentBits,
@@ -12,16 +11,16 @@ import {
 } from './database/conexao.js';
 
 import { criarTabelas } from './database/tabelas.js';
-import { carregarComandos } from './comandos/index.js';
+import { carregarComandos } from './commands/index.js';
 import { carregarEventos } from './eventos/index.js';
 
 import {
   prepararVerificacao
-} from './sistemas/verificação/banco.js';
+} from './systems/verification/banco.js';
 
 import {
   verificarSolicitacoesExpiradas
-} from './sistemas/verificação/expiracao.js';
+} from './systems/verification/expiracao.js';
 
 const client = new Client({
   intents: [
@@ -36,11 +35,11 @@ let rotinaExpiracaoAtiva = false;
 
 async function executarExpiracao() {
   try {
-    const quantidade = await verificarSolicitacoesExpiradas(client);
+    const resultado = await verificarSolicitacoesExpiradas(client);
 
-    if (quantidade > 0) {
+    if (resultado.expiradas > 0 || resultado.canaisRemovidos > 0) {
       console.log(
-        `${quantidade} solicitação(ões) expirada(s).`
+        `Expiração: ${resultado.expiradas} solicitação(ões) expirada(s); ${resultado.canaisRemovidos} canal(is) removido(s).`
       );
     }
   } catch (erro) {
