@@ -86,7 +86,8 @@ async function criarEmbed(guild, configuracao) {
       `Criar call: ${a.permitirCriarCall ? '🟢' : '🔴'}\n` +
       `Salvar transcrição: ${a.permitirSalvar ? '🟢' : '🔴'}\n` +
       `Transferir: ${a.permitirTransferir ? '🟢' : '🔴'}\n` +
-      `Reabrir: ${a.permitirReabrir ? '🟢' : '🔴'}\n\n` +
+      `Reabrir: ${a.permitirReabrir ? '🟢' : '🔴'}\n` +
+      'Limite: 1 ticket aberto por pessoa\n\n' +
       '**AVALIAÇÕES**\n' +
       `Sistema: ${v.ativa ? '🟢 Ativado' : '🔴 Desativado'}\n` +
       `Comentários: ${v.comentarioAtivo ? '🟢 Ativados' : '🔴 Desativados'}\n` +
@@ -166,7 +167,6 @@ async function criarPainelAtendimento(guild) {
     ['salvar', 'Salvar transcrição', a.permitirSalvar],
     ['transferir', 'Transferir responsável', a.permitirTransferir],
     ['reabrir', 'Reabrir tickets', a.permitirReabrir],
-    ['limite', 'Limitar tickets por pessoa', a.limitarTicketAberto],
     ['mencionar', 'Mencionar suporte', a.mencionarSuporte]
   ];
 
@@ -178,9 +178,8 @@ async function criarPainelAtendimento(guild) {
   );
 
   const linhas = [
-    new ActionRowBuilder().addComponents(...botoes.slice(0, 5)),
+    new ActionRowBuilder().addComponents(...botoes),
     new ActionRowBuilder().addComponents(
-      ...botoes.slice(5),
       new ButtonBuilder()
         .setCustomId('tickets:admin:voltar')
         .setLabel('Voltar')
@@ -191,6 +190,7 @@ async function criarPainelAtendimento(guild) {
   return {
     content:
       '**CONFIGURAÇÕES DE ATENDIMENTO**\n' +
+      'Cada pessoa pode manter um ticket aberto por vez.\n' +
       'Selecione uma opção para ativar ou desativar.',
     embeds: [],
     components: linhas
@@ -435,7 +435,6 @@ export async function processarAdministracaoTickets(interaction) {
       salvar: 'permitirSalvar',
       transferir: 'permitirTransferir',
       reabrir: 'permitirReabrir',
-      limite: 'limitarTicketAberto',
       mencionar: 'mencionarSuporte'
     };
 
