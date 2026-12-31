@@ -40,7 +40,7 @@ export const CONFIGURACAO_TICKETS_PADRAO = {
     },
     {
       id: 'denuncia',
-      nome: 'Denúncia',
+      nome: 'denuncia',
       descricao: 'Quero realizar uma denúncia.',
       emoji: '🚨',
       ativo: true,
@@ -146,6 +146,42 @@ function mesclarObjeto(padrao, salvo) {
   }
 
   return resultado;
+}
+
+export function obterCargosSuporteIds(configuracao) {
+  const cargos = [
+    ...(Array.isArray(configuracao?.suporte?.cargosIds)
+      ? configuracao.suporte.cargosIds
+      : []),
+    configuracao?.suporte?.cargoId
+  ];
+
+  return [
+    ...new Set(
+      cargos.filter(
+        cargoId =>
+          typeof cargoId === 'string' &&
+          cargoId.trim().length > 0
+      )
+    )
+  ];
+}
+
+export function membroTemCargoSuporte(
+  membro,
+  configuracao
+) {
+  const cargosSuporte = obterCargosSuporteIds(
+    configuracao
+  );
+
+  if (!membro || cargosSuporte.length === 0) {
+    return false;
+  }
+
+  return cargosSuporte.some(cargoId =>
+    membro.roles.cache.has(cargoId)
+  );
 }
 
 export function normalizarConfiguracaoTickets(salva) {
