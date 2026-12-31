@@ -6,6 +6,10 @@ import {
   EmbedBuilder
 } from 'discord.js';
 
+import {
+  obterCargosSuporteIds
+} from './configuracao.js';
+
 function converterCor(cor) {
   if (typeof cor !== 'string') return 0x8B1E3F;
 
@@ -32,7 +36,9 @@ export async function enviarMensagemInicialTicket({
     throw new Error('O assunto deste ticket não foi encontrado.');
   }
 
-  const suporteId = configuracao.suporte.cargoId;
+  const cargosSuporteIds = obterCargosSuporteIds(
+    configuracao
+  );
 
   const descricao = [
     assunto.mensagem,
@@ -94,9 +100,14 @@ export async function enviarMensagemInicialTicket({
       .setStyle(ButtonStyle.Danger)
   );
 
-  const conteudo = suporteId
-    ? `<@${solicitante.id}> <@&${suporteId}>`
-    : `<@${solicitante.id}>`;
+  const mencoesSuporte = cargosSuporteIds.map(
+    cargoId => `<@&${cargoId}>`
+  );
+
+  const conteudo = [
+    `<@${solicitante.id}>`,
+    ...mencoesSuporte
+  ].join(' ');
 
   const mensagem = await thread.send({
     content: conteudo,
@@ -104,7 +115,7 @@ export async function enviarMensagemInicialTicket({
     components: [linha1, linha2],
     allowedMentions: {
       users: [solicitante.id],
-      roles: suporteId ? [suporteId] : []
+      roles: cargosSuporteIds
     }
   });
 
