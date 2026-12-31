@@ -22,7 +22,28 @@ import {
   criarPainelAssuntosTickets
 } from './assuntos.js';
 
-function criarEmbed(configuracao) {
+async function obterCargosSuporte(guild, configuracao) {
+  const ids = [
+    ...new Set([
+      ...(configuracao.suporte.cargosIds || []),
+      ...(configuracao.suporte.cargoId
+        ? [configuracao.suporte.cargoId]
+        : [])
+    ])
+  ];
+
+  const cargos = [];
+
+  for (const id of ids) {
+    const cargo = await guild.roles.fetch(id).catch(() => null);
+
+    if (cargo) cargos.push(cargo);
+  }
+
+  return cargos;
+}
+
+async function criarEmbed(guild, configuracao) {
   const canalTickets = configuracao.canais.ticketsId
     ? `<#${configuracao.canais.ticketsId}>`
     : 'Não configurado';
@@ -35,9 +56,11 @@ function criarEmbed(configuracao) {
     ? `<#${configuracao.canais.avaliacoesId}>`
     : 'Não configurado';
 
-  const cargoSuporte = configuracao.suporte.cargoId
-    ? `<@&${configuracao.suporte.cargoId}>`
-    : 'Não configurado';
+  const cargos = await obterCargosSuporte(guild, configuracao);
+
+  const textoCargos = cargos.length
+    ? cargos.map(cargo => `<@&${cargo.id}>`).join('\n')
+    : 'Nenhum cargo configurado';
 
   return new EmbedBuilder()
     .setColor(configuracao.painel.cor || '#8B1E3F')
@@ -50,8 +73,8 @@ function criarEmbed(configuracao) {
       `**Canal de tickets:** ${canalTickets}\n` +
       `**Categoria SUPORTE:** ${categoria}\n` +
       `**Canal de avaliações:** ${canalAvaliacoes}\n\n` +
-      '**EQUIPE**\n' +
-      `**Cargo de suporte:** ${cargoSuporte}\n\n` +
+      '**EQUIPE DE SUPORTE**\n' +
+      `${textoCargos}\n\n` +
       `**Assuntos cadastrados:** ${configuracao.assuntos.length}/25`
     )
     .setFooter({
@@ -59,8 +82,11 @@ function criarEmbed(configuracao) {
     });
 }
 
-export async function criarPainelAdministracaoTickets(guildId) {
+export async function criarPainelAdministracaoTickets(guildId, guild) {
   const configuracao = await obterConfiguracaoTickets(guildId);
+
+  const servidor = guild ||
+    await globalThis.__devilClient.guilds.fetch(guildId);
 
   const seletorTickets = new ChannelSelectMenuBuilder()
     .setCustomId('tickets:admin:canal_tickets')
@@ -83,11 +109,11 @@ export async function criarPainelAdministracaoTickets(guildId) {
     .setMinValues(1)
     .setMaxValues(1);
 
-  const seletorCargo = new RoleSelectMenuBuilder()
-    .setCustomId('tickets:admin:cargo_suporte')
-    .setPlaceholder('Selecionar cargo de suporte')
+  const seletorCargos = new RoleSelectMenuBuilder()
+    .setCustomId('tickets:admin:cargos_suporte')
+    .setPlaceholder('Selecionar cargos da equipe de suporte')
     .setMinValues(1)
-    .setMaxValues(1);
+    .setMaxValues(25);
 
   const botoes = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -109,12 +135,12 @@ export async function criarPainelAdministracaoTickets(guildId) {
   );
 
   return {
-    embeds: [criarEmbed(configuracao)],
+    embeds: [await criarEmbed(servidor, configuracao)],
     components: [
       new ActionRowBuilder().addComponents(seletorTickets),
       new ActionRowBuilder().addComponents(seletorCategoria),
       new ActionRowBuilder().addComponents(seletorAvaliacoes),
-      new ActionRowBuilder().addComponents(seletorCargo),
+      new ActionRowBuilder().addComponents(seletorCargos),
       botoes
     ]
   };
@@ -187,33 +213,47 @@ export async function processarAdministracaoTickets(interaction) {
 
     await salvarConfiguracaoTickets(interaction.guild.id, configuracao);
     await interaction.update(
-      await criarPainelAdministracaoTickets(interaction.guild.id)
+      await criarPainelAdministracaoTickets(interaction.guild.id, interaction.guild)
     );
     return true;
   }
 
   if (interaction.isRoleSelectMenu()) {
-    if (interaction.customId !== 'tickets:admin:cargo_suporte') {
+    if (interaction.customId !== 'tickets:admin:cargos_suporte') {
       return true;
     }
 
-    const cargo = await interaction.guild.roles
-      .fetch(interaction.values[0])
-      .catch(() => null);
+    const cargosValidos = [];
 
-    if (!cargo || cargo.managed || cargo.id === interaction.guild.id) {
+    for (const cargoId of interaction.values) {
+      const cargo = await interaction.guild.roles
+        .fetch(cargoId)
+        .catch(() => null);
+
+      if (
+        cargo &&
+        !cargo.managed &&
+        cargo.id !== interaction.guild.id
+      ) {
+        cargosValidos.push(cargo.id);
+      }
+    }
+
+    if (!cargosValidos.length) {
       await interaction.reply({
-        content: 'Selecione um cargo válido para a equipe de suporte.',
+        content: 'Selecione pelo menos um cargo válido para a equipe de suporte.',
         ephemeral: true
       });
       return true;
     }
 
-    configuracao.suporte.cargoId = cargo.id;
+    configuracao.suporte.cargosIds = [...new Set(cargosValidos)];
+    configuracao.suporte.cargoId = cargosValidos[0];
+
     await salvarConfiguracaoTickets(interaction.guild.id, configuracao);
 
     await interaction.update(
-      await criarPainelAdministracaoTickets(interaction.guild.id)
+      await criarPainelAdministracaoTickets(interaction.guild.id, interaction.guild)
     );
     return true;
   }
@@ -230,7 +270,7 @@ export async function processarAdministracaoTickets(interaction) {
 
   if (interaction.customId === 'tickets:admin:atualizar') {
     await interaction.update(
-      await criarPainelAdministracaoTickets(interaction.guild.id)
+      await criarPainelAdministracaoTickets(interaction.guild.id, interaction.guild)
     );
     return true;
   }
@@ -250,7 +290,7 @@ export async function processarAdministracaoTickets(interaction) {
       );
 
       await interaction.message.edit(
-        await criarPainelAdministracaoTickets(interaction.guild.id)
+        await criarPainelAdministracaoTickets(interaction.guild.id, interaction.guild)
       );
 
       await interaction.editReply(
@@ -272,7 +312,13 @@ export async function processarAdministracaoTickets(interaction) {
       if (!configuracao.canais.ticketsId) faltando.push('canal de atendimento');
       if (!configuracao.canais.categoriaId) faltando.push('categoria SUPORTE');
       if (!configuracao.canais.avaliacoesId) faltando.push('canal de avaliações');
-      if (!configuracao.suporte.cargoId) faltando.push('cargo de suporte');
+
+      const cargos = await obterCargosSuporte(
+        interaction.guild,
+        configuracao
+      );
+
+      if (!cargos.length) faltando.push('pelo menos um cargo de suporte');
       if (!configuracao.painel.mensagemId) faltando.push('publicação do painel');
       if (!configuracao.assuntos.some(assunto => assunto.ativo)) {
         faltando.push('pelo menos um assunto ativo');
@@ -291,7 +337,7 @@ export async function processarAdministracaoTickets(interaction) {
     await salvarConfiguracaoTickets(interaction.guild.id, configuracao);
 
     await interaction.update(
-      await criarPainelAdministracaoTickets(interaction.guild.id)
+      await criarPainelAdministracaoTickets(interaction.guild.id, interaction.guild)
     );
     return true;
   }
