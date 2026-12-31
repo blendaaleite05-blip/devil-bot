@@ -1,9 +1,11 @@
+
 import {
   PermissionFlagsBits
 } from 'discord.js';
 
 import {
-  obterConfiguracaoTickets
+  obterConfiguracaoTickets,
+  obterCargosSuporteIds
 } from './configuracao.js';
 
 import {
@@ -127,12 +129,33 @@ export async function processarCallTicket(interaction) {
       );
     }
 
+    const cargosSuporteIds = obterCargosSuporteIds(
+      configuracao
+    );
+
+    const mencoesSuporte = cargosSuporteIds.map(
+      cargoId => `<@&${cargoId}>`
+    );
+
+    const mensagem = resultado.criado
+      ? [
+          '🔊 **Call criada!**',
+          `<#${resultado.canal.id}>`,
+          `<@${ticket.solicitante_id}>`,
+          ...mencoesSuporte,
+          'A sala está disponível para o atendimento.'
+        ].join('\n')
+      : `🔊 A call deste atendimento já existe: <#${resultado.canal.id}>`;
+
     await interaction.channel.send({
-      content: resultado.criado
-        ? `🔊 **Call criada!** <#${resultado.canal.id}>\n<@${ticket.solicitante_id}> e equipe de suporte, a sala está disponível.`
-        : `🔊 A call deste atendimento já existe: <#${resultado.canal.id}>`,
+      content: mensagem,
       allowedMentions: {
-        users: [ticket.solicitante_id]
+        users: resultado.criado
+          ? [ticket.solicitante_id]
+          : [],
+        roles: resultado.criado
+          ? cargosSuporteIds
+          : []
       }
     });
 
