@@ -1,7 +1,12 @@
+
 import {
   ChannelType,
   PermissionFlagsBits
 } from 'discord.js';
+
+import {
+  obterCargosSuporteIds
+} from './configuracao.js';
 
 export async function criarCallTicket({
   guild,
@@ -41,7 +46,9 @@ export async function criarCallTicket({
     }
   }
 
-  const suporteId = configuracao.suporte.cargoId;
+  const cargosSuporteIds = obterCargosSuporteIds(
+    configuracao
+  );
 
   const permissoes = [
     {
@@ -61,9 +68,13 @@ export async function criarCallTicket({
     }
   ];
 
-  if (suporteId) {
+  for (const cargoId of cargosSuporteIds) {
+    const cargo = guild.roles.cache.get(cargoId);
+
+    if (!cargo) continue;
+
     permissoes.push({
-      id: suporteId,
+      id: cargoId,
       allow: [
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.Connect,
