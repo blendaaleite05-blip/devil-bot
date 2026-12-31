@@ -50,7 +50,7 @@ export async function obterOuCriarThreadTellonym({
     publicacao.canal_discord_id
   );
 
-  if (!canal || !canal.isTextBased()) {
+  if (!canal || !canal.isTextBased() || !canal.threads) {
     throw new Error('O canal da publicação não está disponível.');
   }
 
@@ -58,11 +58,24 @@ export async function obterOuCriarThreadTellonym({
     publicacao.mensagem_discord_id
   );
 
+  const nomeThread = `Comentários • Tellonym #${publicacao.id}`;
+
   let thread = mensagem.thread;
 
   if (!thread) {
+    const arquivadas = await canal.threads.fetchArchived({
+      type: 'public',
+      limit: 100
+    });
+
+    thread = arquivadas.threads.find(
+      (item) => item.name === nomeThread
+    );
+  }
+
+  if (!thread) {
     thread = await mensagem.startThread({
-      name: `Comentários • Tellonym #${publicacao.id}`,
+      name: nomeThread,
       autoArchiveDuration: 1440,
       reason: 'Conversa pública da publicação Tellonym'
     });
