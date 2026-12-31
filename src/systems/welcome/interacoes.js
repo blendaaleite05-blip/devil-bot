@@ -48,10 +48,10 @@ export async function criarPainelWelcome(guildId) {
   const seletorCanal = new ChannelSelectMenuBuilder()
     .setCustomId('welcome:selecionar_canal')
     .setPlaceholder('Selecione o canal de entrada')
-    .setChannelTypes([
+    .setChannelTypes(
       ChannelType.GuildText,
       ChannelType.GuildAnnouncement
-    ])
+    )
     .setMinValues(1)
     .setMaxValues(1);
 
@@ -209,7 +209,7 @@ async function criarPainelMensagens(guildId, selecionadaId = null) {
   };
 }
 
-function criarModalMensagem(acao, mensagem = null) {
+function criarModalMensagem(mensagem = null) {
   const modal = new ModalBuilder()
     .setCustomId(
       mensagem
@@ -414,7 +414,7 @@ export async function processarInteracaoWelcome(interaction) {
 
   if (interaction.customId === 'welcome:mensagens:adicionar') {
     await interaction.showModal(
-      criarModalMensagem('adicionar')
+      criarModalMensagem()
     );
     return true;
   }
@@ -434,7 +434,7 @@ export async function processarInteracaoWelcome(interaction) {
     }
 
     await interaction.showModal(
-      criarModalMensagem('editar', mensagem)
+      criarModalMensagem(mensagem)
     );
     return true;
   }
