@@ -23,6 +23,17 @@ export async function processarEdicaoEditor(interaction) {
     return false;
   }
 
+  const acao = interaction.customId.split(':')[1];
+
+  const acoesReconhecidas = [
+    'editar_link',
+    'confirmar_edicao_link'
+  ];
+
+  if (!acoesReconhecidas.includes(acao)) {
+    return false;
+  }
+
   if (interaction.user.id !== config.ownerId) {
     await interaction.reply({
       content: 'Você não tem autorização para editar este painel.',
@@ -33,9 +44,7 @@ export async function processarEdicaoEditor(interaction) {
 
   if (!interaction.guildId || !interaction.guild) return false;
 
-  const acao = interaction.customId.split(':')[1];
-
-  // ABRIR FORMULÁRIO PARA INFORMAR O LINK
+  // ABRIR FORMULÁRIO
   if (interaction.isButton() && acao === 'editar_link') {
     const campo = new TextInputBuilder()
       .setCustomId('link_mensagem')
@@ -83,7 +92,20 @@ export async function processarEdicaoEditor(interaction) {
 
     if (guildId !== interaction.guildId) {
       await interaction.editReply(
-        'Esse painel pertence a outro servidor. Só é possível editar painéis deste servidor.'
+        'Esse painel pertence a outro servidor.'
+      );
+      return true;
+    }
+
+    const cfg = await obterPainelVerificacao(interaction.guildId);
+
+    // EXIGIR QUE A MENSAGEM SEJA O PAINEL REGISTRADO
+    if (
+      cfg.publicacao.mensagemId !== mensagemId ||
+      cfg.publicacao.canalId !== canalId
+    ) {
+      await interaction.editReply(
+        'Esse link não corresponde ao painel de verificação registrado. Não vou alterar outra mensagem do bot.'
       );
       return true;
     }
@@ -112,12 +134,11 @@ export async function processarEdicaoEditor(interaction) {
 
     if (mensagem.author.id !== interaction.client.user.id) {
       await interaction.editReply(
-        'Não posso editar essa mensagem porque ela não foi enviada pelo DEVIL BOT.'
+        'Essa mensagem não foi enviada pelo DEVIL BOT.'
       );
       return true;
     }
 
-    const cfg = await obterPainelVerificacao(interaction.guildId);
     const painel = renderizarPainelVerificacao(cfg);
 
     await mensagem.edit(painel);
