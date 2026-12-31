@@ -5,7 +5,10 @@ import { obterConfiguracao } from '../configuracoes/index.js';
 export async function processarResposta(interaction) {
   const partes = interaction.customId.split(':');
 
-  if (partes.length !== 3 || partes[0] !== 'verificacao') {
+  if (
+    partes.length !== 3 ||
+    partes[0] !== 'verificacao'
+  ) {
     return false;
   }
 
@@ -31,10 +34,12 @@ export async function processarResposta(interaction) {
 
     if (resultado.rows.length === 0) {
       await conexao.query('ROLLBACK');
+
       await interaction.reply({
         content: 'Essa solicitação não existe.',
         ephemeral: true
       });
+
       return true;
     }
 
@@ -42,19 +47,23 @@ export async function processarResposta(interaction) {
 
     if (solicitacao.indicador_id !== interaction.user.id) {
       await conexao.query('ROLLBACK');
+
       await interaction.reply({
-        content: 'Você não pode responder a uma solicitação destinada a outra pessoa.',
+        content: 'Você não pode responder a essa solicitação.',
         ephemeral: true
       });
+
       return true;
     }
 
     if (solicitacao.status !== 'pendente') {
       await conexao.query('ROLLBACK');
+
       await interaction.reply({
         content: 'Essa solicitação já foi respondida.',
         ephemeral: true
       });
+
       return true;
     }
 
@@ -81,21 +90,24 @@ export async function processarResposta(interaction) {
     }
 
     if (acao === 'autorizar') {
+      if (!solicitacao.guild_id) {
+        throw new Error('Servidor não registrado na solicitação.');
+      }
+
+      const guild = await interaction.client.guilds.fetch(
+        solicitacao.guild_id
+      );
+
       const cargoId = await obterConfiguracao(
-        interaction.guildId,
+        solicitacao.guild_id,
         'cargo_verificado'
       );
 
       if (!cargoId) {
-        await conexao.query('ROLLBACK');
-        await interaction.reply({
-          content: 'O cargo de verificado ainda não foi configurado.',
-          ephemeral: true
-        });
-        return true;
+        throw new Error('Cargo de verificado não configurado.');
       }
 
-      const membro = await interaction.guild.members.fetch(
+      const membro = await guild.members.fetch(
         solicitacao.solicitante_id
       );
 
@@ -113,13 +125,16 @@ export async function processarResposta(interaction) {
       );
     }
 
+    const novoStatus =
+      acao === 'autorizar' ? 'aprovada' : 'recusada';
+
     await conexao.query(
       `UPDATE verificacoes
        SET status = $1,
            atualizado_em = NOW(),
            respondido_em = NOW()
        WHERE id = $2`,
-      [acao === 'autorizar' ? 'aprovada' : 'recusada', solicitacaoId]
+      [novoStatus, solicitacaoId]
     );
 
     await conexao.query('COMMIT');
@@ -132,12 +147,11 @@ export async function processarResposta(interaction) {
       components: []
     });
 
-    if (interaction.channel && interaction.channel.deletable) {
-      setTimeout(() => {
-        interaction.channel.delete(
-          'Solicitação de acesso finalizada'
-        ).catch(() => {});
-      }, 5000);
+    // Só apaga o canal quando a resposta veio pelo servidor.
+    if (interaction.guild && interaction.channel) {
+      await interaction.channel.delete(
+        'Solicitação de acesso finalizada'
+      ).catch(() => {});
     }
 
     return true;
@@ -149,7 +163,7 @@ export async function processarResposta(interaction) {
 
     if (!interaction.replied && !interaction.deferred) {
       await interaction.reply({
-        content: 'Não foi possível concluir essa decisão. Tente novamente.',
+        content: 'Não foi possível concluir a decisão. Tente novamente.',
         ephemeral: true
       }).catch(() => {});
     }
