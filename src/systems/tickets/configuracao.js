@@ -14,7 +14,8 @@ export const CONFIGURACAO_TICKETS_PADRAO = {
   },
 
   suporte: {
-    cargoId: null
+    cargoId: null,
+    cargosIds: []
   },
 
   painel: {
@@ -159,6 +160,12 @@ export function normalizarConfiguracaoTickets(salva) {
   resultado.assuntos = Array.isArray(salva.assuntos)
     ? salva.assuntos.slice(0, 25)
     : padrao.assuntos;
+
+  resultado.suporte.cargosIds = Array.isArray(
+    salva.suporte?.cargosIds
+  )
+    ? [...new Set(salva.suporte.cargosIds)]
+    : [];
 
   return resultado;
 }
