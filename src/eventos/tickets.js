@@ -6,21 +6,19 @@ import {
   processarAcaoTicket
 } from '../systems/tickets/acoes.js';
 
+import {
+  processarCallTicket
+} from '../systems/tickets/interacoes-call.js';
+
 export const nome = 'interactionCreate';
 
 export async function executar(interaction) {
   try {
-    const abriuTicket = await processarAberturaTicket(
-      interaction
-    );
+    if (await processarAberturaTicket(interaction)) return;
 
-    if (abriuTicket) return;
+    if (await processarAcaoTicket(interaction)) return;
 
-    const executouAcao = await processarAcaoTicket(
-      interaction
-    );
-
-    if (executouAcao) return;
+    if (await processarCallTicket(interaction)) return;
 
   } catch (erro) {
     console.error(
