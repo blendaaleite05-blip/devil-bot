@@ -1,4 +1,3 @@
-
 import {
   EmbedBuilder,
   ActionRowBuilder,
@@ -6,15 +5,31 @@ import {
   ButtonStyle
 } from 'discord.js';
 
+function converterCor(cor) {
+  if (typeof cor === 'number') return cor;
+
+  if (typeof cor === 'string') {
+    const hexadecimal = cor.replace('#', '').trim();
+
+    if (/^[0-9A-Fa-f]{6}$/.test(hexadecimal)) {
+      return parseInt(hexadecimal, 16);
+    }
+  }
+
+  return 0x8B1E3F;
+}
+
 export function criarInterfacePainel(configuracao) {
   const formato = configuracao.formato === 'container'
     ? 'Container V2'
     : 'Embed tradicional';
 
-  const quantidade = configuracao.elementos.length;
+  const quantidade = Array.isArray(configuracao.elementos)
+    ? configuracao.elementos.length
+    : 0;
 
   const embed = new EmbedBuilder()
-    .setColor(configuracao.aparencia.cor || '#8B1E3F')
+    .setColor(converterCor(configuracao.aparencia?.cor))
     .setTitle('DIABAS — Criador universal de painéis')
     .setDescription(
       'Monte painéis para qualquer finalidade do servidor.\n\n' +
