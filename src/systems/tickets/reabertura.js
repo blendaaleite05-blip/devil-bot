@@ -41,10 +41,7 @@ export async function processarReaberturaTicket(interaction) {
     interaction.guild.id
   );
 
-  if (
-    !configuracao.ativo ||
-    !configuracao.atendimento.permitirReabrir
-  ) {
+  if (!configuracao.atendimento.permitirReabrir) {
     await interaction.reply({
       content: 'A reabertura de tickets está desativada.',
       ephemeral: true
@@ -97,12 +94,32 @@ export async function processarReaberturaTicket(interaction) {
   const conexao = await banco.connect();
 
   let threadReaberta = false;
+  let transacaoIniciada = false;
 
   try {
-    await reabrirThreadTicket(interaction.channel);
-    threadReaberta = true;
-
     await conexao.query('BEGIN');
+    transacaoIniciada = true;
+
+    const bloqueio = await conexao.query(
+      `SELECT id
+       FROM devil_tickets
+       WHERE id = $1
+         AND guild_id = $2
+         AND status = 'fechado'
+       FOR UPDATE`,
+      [ticket.id, interaction.guild.id]
+    );
+
+    if (!bloqueio.rows[0]) {
+      await conexao.query('ROLLBACK');
+      transacaoIniciada = false;
+
+      await interaction.editReply(
+        'Este ticket já foi alterado ou não pode mais ser reaberto.'
+      );
+
+      return true;
+    }
 
     const outroTicket = await conexao.query(
       `SELECT id
@@ -111,8 +128,7 @@ export async function processarReaberturaTicket(interaction) {
          AND solicitante_id = $2
          AND status = 'aberto'
          AND id <> $3
-       LIMIT 1
-       FOR UPDATE`,
+       LIMIT 1`,
       [
         interaction.guild.id,
         ticket.solicitante_id,
@@ -122,11 +138,7 @@ export async function processarReaberturaTicket(interaction) {
 
     if (outroTicket.rows.length > 0) {
       await conexao.query('ROLLBACK');
-
-      await interaction.channel.setArchived(
-        true,
-        'Reabertura cancelada: solicitante já possui outro ticket aberto.'
-      );
+      transacaoIniciada = false;
 
       await interaction.editReply(
         'Não foi possível reabrir: o solicitante já possui outro atendimento aberto.'
@@ -134,6 +146,9 @@ export async function processarReaberturaTicket(interaction) {
 
       return true;
     }
+
+    await reabrirThreadTicket(interaction.channel);
+    threadReaberta = true;
 
     const atualizado = await conexao.query(
       `UPDATE devil_tickets
@@ -150,18 +165,7 @@ export async function processarReaberturaTicket(interaction) {
     );
 
     if (!atualizado.rows[0]) {
-      await conexao.query('ROLLBACK');
-
-      await interaction.channel.setArchived(
-        true,
-        'Reabertura cancelada.'
-      );
-
-      await interaction.editReply(
-        'Este ticket não pôde ser reaberto. Atualize e tente novamente.'
-      );
-
-      return true;
+      throw new Error('Não foi possível atualizar o ticket.');
     }
 
     await conexao.query(
@@ -180,6 +184,7 @@ export async function processarReaberturaTicket(interaction) {
     );
 
     await conexao.query('COMMIT');
+    transacaoIniciada = false;
 
     await interaction.channel.send({
       content: [
@@ -200,7 +205,9 @@ export async function processarReaberturaTicket(interaction) {
     return true;
 
   } catch (erro) {
-    await conexao.query('ROLLBACK').catch(() => {});
+    if (transacaoIniciada) {
+      await conexao.query('ROLLBACK').catch(() => {});
+    }
 
     if (threadReaberta) {
       await interaction.channel.setArchived(
