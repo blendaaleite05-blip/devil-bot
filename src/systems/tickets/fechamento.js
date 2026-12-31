@@ -184,15 +184,45 @@ export async function processarFechamentoTicket(interaction) {
       return true;
     }
 
-    await thread.send({
-      content: [
-        '🔒 **Atendimento encerrado.**',
-        motivo ? `**Motivo:** ${motivo}` : '',
-        `**Encerrado por:** <@${interaction.user.id}>`
-      ].filter(Boolean).join('\n')
-    });
+    // Cada etapa abaixo é independente.
+    // Uma falha não impede as próximas tentativas.
 
-    await arquivarThreadTicket(thread);
+    let avisoEnviado = false;
+    let erroAviso = false;
+
+    try {
+      await thread.send({
+        content: [
+          '🔒 **Atendimento encerrado.**',
+          motivo ? `**Motivo:** ${motivo}` : '',
+          `**Encerrado por:** <@${interaction.user.id}>`
+        ].filter(Boolean).join('\n')
+      });
+
+      avisoEnviado = true;
+    } catch (erro) {
+      erroAviso = true;
+
+      console.error(
+        'Não foi possível enviar o aviso de encerramento:',
+        erro
+      );
+    }
+
+    let ticketArquivado = false;
+    let erroArquivamento = false;
+
+    try {
+      await arquivarThreadTicket(thread);
+      ticketArquivado = true;
+    } catch (erro) {
+      erroArquivamento = true;
+
+      console.error(
+        'Não foi possível arquivar o ticket:',
+        erro
+      );
+    }
 
     let avaliacaoEnviada = false;
     let erroAvaliacao = false;
@@ -211,13 +241,30 @@ export async function processarFechamentoTicket(interaction) {
       );
     }
 
-    let mensagemFinal =
-      `O ticket **#${String(ticket.numero).padStart(3, '0')}** foi encerrado e arquivado com sucesso.`;
+    const numero = String(ticket.numero).padStart(3, '0');
+
+    let mensagemFinal = '';
+
+    if (ticketArquivado) {
+      mensagemFinal =
+        `O ticket **#${numero}** foi encerrado e arquivado com sucesso.`;
+    } else {
+      mensagemFinal =
+        `O ticket **#${numero}** foi encerrado, mas não foi possível arquivá-lo automaticamente.`;
+    }
+
+    if (avisoEnviado) {
+      mensagemFinal += '\nO aviso de encerramento foi enviado.';
+    } else if (erroAviso) {
+      mensagemFinal += '\nNão foi possível enviar o aviso dentro do ticket.';
+    }
 
     if (avaliacaoEnviada) {
       mensagemFinal += '\nA solicitação de avaliação foi enviada por DM.';
     } else if (erroAvaliacao) {
-      mensagemFinal += '\nNão foi possível enviar a avaliação por DM. O ticket foi encerrado normalmente.';
+      mensagemFinal += '\nOcorreu um erro ao tentar enviar a avaliação por DM.';
+    } else {
+      mensagemFinal += '\nNão foi possível enviar a avaliação por DM.';
     }
 
     await interaction.editReply(mensagemFinal);
@@ -228,7 +275,7 @@ export async function processarFechamentoTicket(interaction) {
     console.error('Erro ao fechar ticket:', erro);
 
     await interaction.editReply(
-      'Não foi possível encerrar o atendimento. Tente novamente.'
+      'Não foi possível concluir o fechamento do atendimento. Verifique os registros do bot.'
     ).catch(() => {});
 
     return true;
