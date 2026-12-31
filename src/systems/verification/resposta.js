@@ -35,10 +35,6 @@ export async function processarResposta(interaction) {
     return false;
   }
 
-  if (!interaction.guildId) {
-    return false;
-  }
-
   let conexao;
   let transacaoConfirmada = false;
   let cargoAdicionado = false;
@@ -49,16 +45,14 @@ export async function processarResposta(interaction) {
     await interaction.deferUpdate();
 
     conexao = await banco.connect();
-
     await conexao.query('BEGIN');
 
     const resultado = await conexao.query(
       `SELECT *
        FROM verificacoes
        WHERE id = $1
-         AND guild_id = $2
        FOR UPDATE`,
-      [solicitacaoId, interaction.guildId]
+      [solicitacaoId]
     );
 
     if (resultado.rows.length === 0) {
@@ -66,7 +60,7 @@ export async function processarResposta(interaction) {
 
       await responderAviso(
         interaction,
-        'Essa solicitação não existe neste servidor.'
+        'Essa solicitação não existe.'
       );
 
       return true;
@@ -96,6 +90,49 @@ export async function processarResposta(interaction) {
       return true;
     }
 
+    if (
+      interaction.guildId &&
+      interaction.guildId !== solicitacao.guild_id
+    ) {
+      await conexao.query('ROLLBACK');
+
+      await responderAviso(
+        interaction,
+        'Essa solicitação pertence a outro servidor.'
+      );
+
+      return true;
+    }
+
+    if (
+      !interaction.guildId &&
+      solicitacao.destino !== 'dm'
+    ) {
+      await conexao.query('ROLLBACK');
+
+      await responderAviso(
+        interaction,
+        'Essa solicitação não pode ser respondida por mensagem privada.'
+      );
+
+      return true;
+    }
+
+    if (
+      interaction.guildId &&
+      solicitacao.destino === 'canal_privado' &&
+      interaction.channelId !== solicitacao.canal_id
+    ) {
+      await conexao.query('ROLLBACK');
+
+      await responderAviso(
+        interaction,
+        'Essa solicitação precisa ser respondida no canal correto.'
+      );
+
+      return true;
+    }
+
     if (solicitacao.status !== 'pendente') {
       await conexao.query('ROLLBACK');
 
@@ -117,7 +154,7 @@ export async function processarResposta(interaction) {
              atualizado_em = NOW()
          WHERE id = $1
            AND guild_id = $2`,
-        [solicitacaoId, interaction.guildId]
+        [solicitacaoId, solicitacao.guild_id]
       );
 
       await conexao.query('COMMIT');
@@ -226,7 +263,7 @@ export async function processarResposta(interaction) {
         novoStatus,
         interaction.user.id,
         solicitacaoId,
-        interaction.guildId
+        solicitacao.guild_id
       ]
     );
 
