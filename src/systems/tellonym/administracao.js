@@ -20,7 +20,8 @@ import {
 
 import {
   obterDivisoriaTellonym,
-  salvarDivisoriaTellonym
+  salvarDivisoriaTellonym,
+  removerDivisoriaTellonym
 } from './banco.js';
 
 import { construirPainelTellonym } from './componentes.js';
@@ -107,12 +108,17 @@ export async function criarPainelAdministracaoTellonym(guild) {
       .setStyle(ButtonStyle.Danger)
   );
 
-  const botaoBarrinha = new ActionRowBuilder().addComponents(
+  const botoesBarrinha = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('tellonym:admin:enviar_barrinha')
       .setLabel('Enviar / trocar barrinha')
       .setEmoji('🩸')
-      .setStyle(ButtonStyle.Primary)
+      .setStyle(ButtonStyle.Primary),
+
+    new ButtonBuilder()
+      .setCustomId('tellonym:admin:remover_barrinha')
+      .setLabel('Remover barrinha')
+      .setStyle(ButtonStyle.Danger)
   );
 
   return {
@@ -121,7 +127,7 @@ export async function criarPainelAdministracaoTellonym(guild) {
       new ActionRowBuilder().addComponents(seletorPainel),
       new ActionRowBuilder().addComponents(seletorPublicacoes),
       botoes,
-      botaoBarrinha
+      botoesBarrinha
     ]
   };
 }
@@ -371,6 +377,25 @@ export async function processarAdministracaoTellonym(interaction) {
         'O envio substituirá a barrinha anterior.',
       ephemeral: true
     });
+
+    return true;
+  }
+
+  if (id === 'tellonym:admin:remover_barrinha') {
+    await removerDivisoriaTellonym(interaction.guild.id);
+
+    await atualizarConfiguracaoTellonym(
+      interaction.guild.id,
+      {
+        divisoria: {
+          ativada: false
+        }
+      }
+    );
+
+    await interaction.update(
+      await criarPainelAdministracaoTellonym(interaction.guild)
+    );
 
     return true;
   }
