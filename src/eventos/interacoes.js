@@ -79,6 +79,7 @@ async function obterRecursos(guildId) {
   return configuracao.recursos;
 }
 
+// ABRIR SELETOR DE INDICAÇÃO
 async function iniciarIndicacao(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -87,40 +88,23 @@ async function iniciarIndicacao(interaction) {
     );
   }
 
-  try {
-    const recursos = await obterRecursos(interaction.guild.id);
+  const seletor = new UserSelectMenuBuilder()
+    .setCustomId('verificacao:selecionar_indicador')
+    .setPlaceholder('Selecione quem indicou você')
+    .setMinValues(1)
+    .setMaxValues(1);
 
-    if (!recursos.permitirIndicacao) {
-      return responderErro(
-        interaction,
-        'A entrada por indicação está temporariamente desativada.'
-      );
-    }
+  const linha = new ActionRowBuilder()
+    .addComponents(seletor);
 
-    const seletor = new UserSelectMenuBuilder()
-      .setCustomId('verificacao:selecionar_indicador')
-      .setPlaceholder('Selecione quem indicou você')
-      .setMinValues(1)
-      .setMaxValues(1);
-
-    const linha = new ActionRowBuilder()
-      .addComponents(seletor);
-
-    await interaction.reply({
-      content: 'Selecione o membro que indicou você.',
-      components: [linha],
-      ephemeral: true
-    });
-  } catch (erro) {
-    console.error('Erro ao iniciar indicação:', erro);
-
-    await responderErro(
-      interaction,
-      'Não foi possível iniciar a indicação. Tente novamente.'
-    );
-  }
+  await interaction.reply({
+    content: 'Selecione o membro que indicou você.',
+    components: [linha],
+    ephemeral: true
+  });
 }
 
+// PROCESSAR INDICAÇÃO
 async function selecionarIndicador(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -178,6 +162,7 @@ async function selecionarIndicador(interaction) {
       content:
         'Sua solicitação foi enviada ao membro indicado. Aguarde a resposta dele.'
     });
+
   } catch (erro) {
     console.error('Erro ao iniciar indicação:', erro);
 
@@ -193,6 +178,7 @@ async function selecionarIndicador(interaction) {
   }
 }
 
+// ABRIR FORMULÁRIO DE CÓDIGO
 async function iniciarCodigo(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -201,44 +187,27 @@ async function iniciarCodigo(interaction) {
     );
   }
 
-  try {
-    const recursos = await obterRecursos(interaction.guild.id);
+  const modal = new ModalBuilder()
+    .setCustomId('verificacao:enviar_codigo')
+    .setTitle('Verificação por código');
 
-    if (!recursos.permitirCodigo) {
-      return responderErro(
-        interaction,
-        'A entrada por código está temporariamente desativada.'
-      );
-    }
+  const campo = new TextInputBuilder()
+    .setCustomId('codigo')
+    .setLabel('Digite seu código de acesso')
+    .setPlaceholder('Exemplo: A7K9MP')
+    .setStyle(TextInputStyle.Short)
+    .setMinLength(6)
+    .setMaxLength(6)
+    .setRequired(true);
 
-    const modal = new ModalBuilder()
-      .setCustomId('verificacao:enviar_codigo')
-      .setTitle('Verificação por código');
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(campo)
+  );
 
-    const campo = new TextInputBuilder()
-      .setCustomId('codigo')
-      .setLabel('Digite seu código de acesso')
-      .setPlaceholder('Exemplo: A7K9MP')
-      .setStyle(TextInputStyle.Short)
-      .setMinLength(6)
-      .setMaxLength(6)
-      .setRequired(true);
-
-    modal.addComponents(
-      new ActionRowBuilder().addComponents(campo)
-    );
-
-    await interaction.showModal(modal);
-  } catch (erro) {
-    console.error('Erro ao iniciar código:', erro);
-
-    await responderErro(
-      interaction,
-      'Não foi possível abrir a verificação por código.'
-    );
-  }
+  await interaction.showModal(modal);
 }
 
+// PROCESSAR CÓDIGO
 async function processarCodigo(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -393,6 +362,7 @@ async function processarCodigo(interaction) {
       content:
         'Sua verificação foi concluída com sucesso! Seu acesso ao servidor foi liberado.'
     });
+
   } catch (erro) {
     console.error('Erro na verificação por código:', erro);
 
@@ -461,6 +431,7 @@ export async function executar(interaction) {
     ) {
       await processarResposta(interaction);
     }
+
   } catch (erro) {
     console.error('Erro ao processar interação:', erro);
 
