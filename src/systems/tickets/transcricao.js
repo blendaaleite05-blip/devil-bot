@@ -44,7 +44,6 @@ export async function gerarTranscricao(thread, configuracao) {
   );
 
   const ticket = await buscarTicketPorThread(thread.id);
-
   const edicoesPorMensagem = new Map();
 
   if (
@@ -171,6 +170,14 @@ export async function processarSalvarTicket(interaction) {
     const configuracao = await obterConfiguracaoTickets(
       interaction.guild.id
     );
+
+    if (!configuracao.atendimento?.permitirSalvar) {
+      await interaction.editReply(
+        'A opção de salvar transcrições está desativada nas configurações dos tickets.'
+      );
+
+      return true;
+    }
 
     if (!configuracao.transcricao.ativa) {
       await interaction.editReply(
