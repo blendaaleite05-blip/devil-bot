@@ -8,6 +8,8 @@ import {
   ButtonStyle
 } from 'discord.js';
 
+import { banco } from '../../database/conexao.js';
+
 import {
   obterConfiguracaoTickets,
   membroTemCargoSuporte
@@ -57,6 +59,8 @@ export async function processarFechamentoTicket(interaction) {
   }
 
   if (ehBotao) {
+    if (partes[1] !== 'fechar') return false;
+
     const ticket = await buscarTicketPorId(ticketId);
 
     if (
@@ -119,6 +123,10 @@ export async function processarFechamentoTicket(interaction) {
     return true;
   }
 
+  if (!ehModal || partes[1] !== 'confirmar_fechamento') {
+    return false;
+  }
+
   await interaction.deferReply({
     ephemeral: true
   });
@@ -133,7 +141,7 @@ export async function processarFechamentoTicket(interaction) {
       ticket.status !== 'aberto'
     ) {
       await interaction.editReply(
-        'Este ticket não existe ou já foi encerrado.'
+        'Este ticket não existe ou já está encerrado.'
       );
 
       return true;
@@ -189,7 +197,7 @@ export async function processarFechamentoTicket(interaction) {
       return true;
     }
 
-    // Mensagem de encerramento com opção de reabertura.
+    // Aviso de encerramento.
 
     let avisoEnviado = false;
     let erroAviso = false;
@@ -218,7 +226,10 @@ export async function processarFechamentoTicket(interaction) {
             ? 'A equipe de suporte poderá reabrir este atendimento pelo botão abaixo.'
             : ''
         ].filter(Boolean).join('\n'),
-        components: componentes
+        components: componentes,
+        allowedMentions: {
+          users: [interaction.user.id]
+        }
       });
 
       avisoEnviado = true;
@@ -252,6 +263,7 @@ export async function processarFechamentoTicket(interaction) {
         } else {
           callExcluida = true;
         }
+
       } catch (erro) {
         erroCall = true;
 
@@ -270,6 +282,7 @@ export async function processarFechamentoTicket(interaction) {
     try {
       await arquivarThreadTicket(thread);
       ticketArquivado = true;
+
     } catch (erro) {
       erroArquivamento = true;
 
@@ -279,16 +292,37 @@ export async function processarFechamentoTicket(interaction) {
       );
     }
 
-    // Envio da avaliação.
+    // Verificação e envio da avaliação.
 
     let avaliacaoEnviada = false;
+    let avaliacaoJaConcluida = false;
+    let avaliacaoDesativada = false;
     let erroAvaliacao = false;
 
     try {
-      avaliacaoEnviada = await enviarPedidoAvaliacao({
-        guild: interaction.guild,
-        ticket: fechado
-      });
+      if (!configuracao.avaliacao.ativa) {
+        avaliacaoDesativada = true;
+
+      } else {
+        const resultadoAvaliacao = await banco.query(
+          `SELECT id
+           FROM devil_ticket_avaliacoes
+           WHERE ticket_id = $1
+           LIMIT 1`,
+          [ticket.id]
+        );
+
+        if (resultadoAvaliacao.rows.length > 0) {
+          avaliacaoJaConcluida = true;
+
+        } else {
+          avaliacaoEnviada = await enviarPedidoAvaliacao({
+            guild: interaction.guild,
+            ticket: fechado
+          });
+        }
+      }
+
     } catch (erro) {
       erroAvaliacao = true;
 
@@ -328,6 +362,10 @@ export async function processarFechamentoTicket(interaction) {
 
     if (avaliacaoEnviada) {
       mensagemFinal += '\nA solicitação de avaliação foi enviada por DM.';
+    } else if (avaliacaoJaConcluida) {
+      mensagemFinal += '\nA pessoa já havia avaliado este atendimento.';
+    } else if (avaliacaoDesativada) {
+      mensagemFinal += '\nO sistema de avaliações está desativado.';
     } else if (erroAvaliacao) {
       mensagemFinal += '\nOcorreu um erro ao tentar enviar a avaliação por DM.';
     } else {
