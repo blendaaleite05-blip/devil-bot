@@ -3,6 +3,7 @@ import { PermissionFlagsBits } from 'discord.js';
 
 import { banco } from '../../database/conexao.js';
 import { obterConfiguracao } from '../configuracoes/index.js';
+import { enviarMensagemEntrada } from '../welcome/index.js';
 
 async function responderAviso(interaction, mensagem) {
   const resposta = {
@@ -40,6 +41,7 @@ export async function processarResposta(interaction) {
   let transacaoConfirmada = false;
   let cargoAdicionado = false;
   let membroDiscord = null;
+  let guildDiscord = null;
   let cargoId = null;
   let guildId;
   let discordId;
@@ -131,7 +133,6 @@ export async function processarResposta(interaction) {
     await conexao.query('BEGIN');
     transacaoIniciada = true;
 
-    // Consulta novamente depois do bloqueio, dentro da transação.
     const resultadoAtual = await conexao.query(
       `SELECT *
        FROM verificacoes
@@ -191,7 +192,7 @@ export async function processarResposta(interaction) {
     }
 
     if (acao === 'autorizar') {
-      const guild = await interaction.client.guilds.fetch(guildId);
+      guildDiscord = await interaction.client.guilds.fetch(guildId);
 
       const configuracaoCargo = await obterConfiguracao(
         guildId,
@@ -208,7 +209,7 @@ export async function processarResposta(interaction) {
         );
       }
 
-      const cargo = await guild.roles.fetch(cargoId);
+      const cargo = await guildDiscord.roles.fetch(cargoId);
 
       if (!cargo) {
         throw new Error(
@@ -216,7 +217,7 @@ export async function processarResposta(interaction) {
         );
       }
 
-      const botMembro = await guild.members.fetchMe();
+      const botMembro = await guildDiscord.members.fetchMe();
 
       if (!botMembro.permissions.has(
         PermissionFlagsBits.ManageRoles
@@ -234,7 +235,7 @@ export async function processarResposta(interaction) {
         );
       }
 
-      membroDiscord = await guild.members.fetch(discordId);
+      membroDiscord = await guildDiscord.members.fetch(discordId);
 
       if (!membroDiscord.roles.cache.has(cargoId)) {
         await membroDiscord.roles.add(
@@ -281,6 +282,18 @@ export async function processarResposta(interaction) {
     await conexao.query('COMMIT');
     transacaoIniciada = false;
     transacaoConfirmada = true;
+
+    if (acao === 'autorizar' && guildDiscord && membroDiscord) {
+      await enviarMensagemEntrada(
+        guildDiscord,
+        membroDiscord
+      ).catch(erro => {
+        console.error(
+          'A aprovação foi concluída, mas não foi possível enviar a mensagem de entrada:',
+          erro
+        );
+      });
+    }
 
     await interaction.editReply({
       content: acao === 'autorizar'
