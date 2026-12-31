@@ -35,6 +35,10 @@ export async function processarResposta(interaction) {
     return false;
   }
 
+  if (!interaction.guildId) {
+    return false;
+  }
+
   let conexao;
   let transacaoConfirmada = false;
   let cargoAdicionado = false;
@@ -42,7 +46,6 @@ export async function processarResposta(interaction) {
   let cargoId = null;
 
   try {
-    // Reconhece o clique imediatamente no Discord.
     await interaction.deferUpdate();
 
     conexao = await banco.connect();
@@ -53,8 +56,9 @@ export async function processarResposta(interaction) {
       `SELECT *
        FROM verificacoes
        WHERE id = $1
+         AND guild_id = $2
        FOR UPDATE`,
-      [solicitacaoId]
+      [solicitacaoId, interaction.guildId]
     );
 
     if (resultado.rows.length === 0) {
@@ -62,7 +66,7 @@ export async function processarResposta(interaction) {
 
       await responderAviso(
         interaction,
-        'Essa solicitação não existe.'
+        'Essa solicitação não existe neste servidor.'
       );
 
       return true;
@@ -111,8 +115,9 @@ export async function processarResposta(interaction) {
         `UPDATE verificacoes
          SET status = 'expirada',
              atualizado_em = NOW()
-         WHERE id = $1`,
-        [solicitacaoId]
+         WHERE id = $1
+           AND guild_id = $2`,
+        [solicitacaoId, interaction.guildId]
       );
 
       await conexao.query('COMMIT');
@@ -134,12 +139,6 @@ export async function processarResposta(interaction) {
     }
 
     if (acao === 'autorizar') {
-      if (!solicitacao.guild_id) {
-        throw new Error(
-          'A solicitação não possui servidor registrado.'
-        );
-      }
-
       const guild = await interaction.client.guilds.fetch(
         solicitacao.guild_id
       );
@@ -221,8 +220,14 @@ export async function processarResposta(interaction) {
            respondido_em = NOW(),
            respondido_por = $2,
            atualizado_em = NOW()
-       WHERE id = $3`,
-      [novoStatus, interaction.user.id, solicitacaoId]
+       WHERE id = $3
+         AND guild_id = $4`,
+      [
+        novoStatus,
+        interaction.user.id,
+        solicitacaoId,
+        interaction.guildId
+      ]
     );
 
     await conexao.query('COMMIT');
