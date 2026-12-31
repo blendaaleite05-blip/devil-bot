@@ -1,9 +1,10 @@
-
 import {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
-  ActionRowBuilder
+  ActionRowBuilder,
+  RoleSelectMenuBuilder,
+  PermissionFlagsBits
 } from 'discord.js';
 
 import { config } from '../../../config/ambiente.js';
@@ -13,6 +14,11 @@ import {
   salvarRascunhoPainel
 } from './banco.js';
 
+import {
+  obterConfiguracao,
+  salvarConfiguracao
+} from '../../configuracoes/index.js';
+
 export async function processarRecursosEditor(interaction) {
   if (!interaction.customId?.startsWith('verificacao_editor:')) {
     return false;
@@ -20,7 +26,12 @@ export async function processarRecursosEditor(interaction) {
 
   const acao = interaction.customId.split(':')[1];
 
-  const acoesReconhecidas = ['recursos', 'salvar_recursos'];
+  const acoesReconhecidas = [
+    'recursos',
+    'salvar_recursos',
+    'cargo',
+    'selecionar_cargo'
+  ];
 
   if (!acoesReconhecidas.includes(acao)) {
     return false;
@@ -34,14 +45,86 @@ export async function processarRecursosEditor(interaction) {
     return true;
   }
 
-  if (!interaction.guildId) return false;
+  if (!interaction.guildId || !interaction.guild) {
+    return false;
+  }
+
+  if (interaction.isButton() && acao === 'cargo') {
+    const seletor = new RoleSelectMenuBuilder()
+      .setCustomId('verificacao_editor:selecionar_cargo')
+      .setPlaceholder('Selecione o cargo de membro verificado')
+      .setMinValues(1)
+      .setMaxValues(1);
+
+    await interaction.reply({
+      content: '**Cargo de verificado**\n\nSelecione o cargo que será entregue após a aprovação da verificação.',
+      components: [
+        new ActionRowBuilder().addComponents(seletor)
+      ],
+      ephemeral: true
+    });
+
+    return true;
+  }
+
+  if (
+    interaction.isRoleSelectMenu() &&
+    acao === 'selecionar_cargo'
+  ) {
+    const cargoId = interaction.values?.[0];
+
+    if (!cargoId || cargoId === interaction.guildId) {
+      await interaction.update({
+        content: 'Esse cargo não pode ser utilizado.',
+        components: []
+      });
+      return true;
+    }
+
+    const cargo = await interaction.guild.roles.fetch(cargoId);
+
+    if (!cargo || cargo.managed) {
+      await interaction.update({
+        content: 'Esse cargo não existe ou não pode ser atribuído pelo bot.',
+        components: []
+      });
+      return true;
+    }
+
+    const botMembro = await interaction.guild.members.fetchMe();
+
+    if (!botMembro.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      await interaction.update({
+        content: 'O DEVIL BOT precisa da permissão Gerenciar Cargos.',
+        components: []
+      });
+      return true;
+    }
+
+    if (botMembro.roles.highest.position <= cargo.position) {
+      await interaction.update({
+        content: 'O cargo do DEVIL BOT precisa estar acima do cargo selecionado na hierarquia do servidor.',
+        components: []
+      });
+      return true;
+    }
+
+    await salvarConfiguracao(
+      interaction.guildId,
+      'cargo_verificado',
+      cargo.id
+    );
+
+    await interaction.update({
+      content: `Cargo de verificado configurado com sucesso: <@&${cargo.id}>`,
+      components: []
+    });
+
+    return true;
+  }
 
   if (interaction.isButton() && acao === 'recursos') {
     const cfg = await obterPainelVerificacao(interaction.guildId);
-
-    const modal = new ModalBuilder()
-      .setCustomId('verificacao_editor:salvar_recursos')
-      .setTitle('Métodos de entrada');
 
     const indicacao = new TextInputBuilder()
       .setCustomId('indicacao')
@@ -57,10 +140,13 @@ export async function processarRecursosEditor(interaction) {
       .setValue(cfg.recursos.permitirCodigo ? 'sim' : 'nao')
       .setRequired(true);
 
-    modal.addComponents(
-      new ActionRowBuilder().addComponents(indicacao),
-      new ActionRowBuilder().addComponents(codigo)
-    );
+    const modal = new ModalBuilder()
+      .setCustomId('verificacao_editor:salvar_recursos')
+      .setTitle('Métodos de entrada')
+      .addComponents(
+        new ActionRowBuilder().addComponents(indicacao),
+        new ActionRowBuilder().addComponents(codigo)
+      );
 
     await interaction.showModal(modal);
     return true;
