@@ -48,7 +48,7 @@ import {
 
 import {
   processarFormatoEditor
-} from '../systems/verification/editor/formato.js.';
+} from '../systems/verification/editor/formato.js';
 
 import {
   processarPublicacaoEditor
@@ -369,8 +369,6 @@ async function processarCodigo(interaction) {
         discordId
       );
 
-      // A verificação já foi confirmada no banco.
-      // Uma falha na limpeza não deve remover o cargo.
       cargoAdicionado = false;
 
     } catch (erro) {
