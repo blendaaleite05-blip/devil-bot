@@ -8,7 +8,38 @@ import { configuracaoPadrao } from './configuracao.js';
 
 const CHAVE = 'painel_verificacao_editor';
 
+function mesclarConfiguracoes(padrao, salva) {
+  const resultado = { ...padrao };
+
+  for (const chave of Object.keys(salva || {})) {
+    const valorPadrao = padrao?.[chave];
+    const valorSalvo = salva[chave];
+
+    if (
+      valorPadrao &&
+      valorSalvo &&
+      typeof valorPadrao === 'object' &&
+      typeof valorSalvo === 'object' &&
+      !Array.isArray(valorPadrao) &&
+      !Array.isArray(valorSalvo)
+    ) {
+      resultado[chave] = mesclarConfiguracoes(
+        valorPadrao,
+        valorSalvo
+      );
+    } else {
+      resultado[chave] = valorSalvo;
+    }
+  }
+
+  return resultado;
+}
+
 export async function obterPainelVerificacao(guildId) {
+  if (!guildId) {
+    throw new Error('Servidor não informado.');
+  }
+
   const configuracao = await obterConfiguracao(
     guildId,
     CHAVE
@@ -18,34 +49,10 @@ export async function obterPainelVerificacao(guildId) {
     return structuredClone(configuracaoPadrao);
   }
 
-  return {
-    ...structuredClone(configuracaoPadrao),
-    ...configuracao,
-    aparencia: {
-      ...configuracaoPadrao.aparencia,
-      ...configuracao.aparencia
-    },
-    organizacao: {
-      ...configuracaoPadrao.organizacao,
-      ...configuracao.organizacao
-    },
-    textos: {
-      ...configuracaoPadrao.textos,
-      ...configuracao.textos
-    },
-    botoes: {
-      ...configuracaoPadrao.botoes,
-      ...configuracao.botoes
-    },
-    recursos: {
-      ...configuracaoPadrao.recursos,
-      ...configuracao.recursos
-    },
-    publicacao: {
-      ...configuracaoPadrao.publicacao,
-      ...configuracao.publicacao
-    }
-  };
+  return mesclarConfiguracoes(
+    structuredClone(configuracaoPadrao),
+    configuracao
+  );
 }
 
 export async function salvarRascunhoPainel(
@@ -58,10 +65,12 @@ export async function salvarRascunhoPainel(
     );
   }
 
-  const atualizada = {
-    ...configuracao,
-    atualizadoEm: new Date().toISOString()
-  };
+  const atualizada = mesclarConfiguracoes(
+    structuredClone(configuracaoPadrao),
+    configuracao
+  );
+
+  atualizada.atualizadoEm = new Date().toISOString();
 
   await salvarConfiguracao(
     guildId,
