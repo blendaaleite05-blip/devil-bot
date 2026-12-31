@@ -13,6 +13,7 @@ import { banco } from '../database/conexao.js';
 import { processarResposta } from '../systems/verification/resposta.js';
 import { criarIndicacao } from '../systems/verification/indicacao.js';
 import { enviarSolicitacao } from '../systems/verification/solicitacao.js';
+import { enviarMensagemEntrada } from '../systems/welcome/index.js';
 
 import {
   validarCodigo,
@@ -222,7 +223,6 @@ async function processarCodigo(interaction) {
     const guildId = interaction.guild.id;
     const discordId = interaction.user.id;
 
-    // Bloqueio compartilhado por servidor e membro.
     conexaoBloqueio = await banco.connect();
 
     await conexaoBloqueio.query(
@@ -358,6 +358,18 @@ async function processarCodigo(interaction) {
     }
 
     await limparTentativasCodigo(guildId, discordId);
+
+    // A aprovação já foi registrada. A falha na mensagem de entrada
+    // não deve desfazer nem impedir a verificação.
+    await enviarMensagemEntrada(
+      interaction.guild,
+      membro
+    ).catch(erro => {
+      console.error(
+        'A verificação por código foi concluída, mas não foi possível enviar a mensagem de entrada:',
+        erro
+      );
+    });
 
     await interaction.editReply({
       content:
