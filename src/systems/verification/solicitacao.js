@@ -8,7 +8,7 @@ import {
   PermissionFlagsBits
 } from 'discord.js';
 
-import { consultarIndicacao } from './indicacao.js';
+import { banco } from '../../database/conexao.js';
 
 export async function enviarSolicitacao({
   guild,
@@ -16,10 +16,20 @@ export async function enviarSolicitacao({
   indicador,
   equipeRoleIds = []
 }) {
-  const solicitacaoId = await buscarSolicitacao(
-    solicitante.id,
-    indicador.id
+  const resultado = await banco.query(
+    `SELECT id
+     FROM verificacoes
+     WHERE solicitante_id = $1
+       AND indicador_id = $2
+       AND guild_id = $3
+       AND metodo = 'indicacao'
+       AND status = 'pendente'
+     ORDER BY criado_em DESC
+     LIMIT 1`,
+    [solicitante.id, indicador.id, guild.id]
   );
+
+  const solicitacaoId = resultado.rows[0]?.id;
 
   if (!solicitacaoId) {
     throw new Error('Solicitação de indicação não encontrada.');
@@ -62,12 +72,14 @@ export async function enviarSolicitacao({
       destino: 'dm',
       solicitacaoId
     };
-
   } catch (erro) {
-    console.warn(
-      'Não foi possível enviar a solicitação por DM:',
-      erro.message
-    );
+    console.warn('Falha no envio por DM:', erro.message);
+  }
+
+  const botMembro = guild.members.me;
+
+  if (!botMembro) {
+    throw new Error('Não foi possível localizar o bot no servidor.');
   }
 
   const permissoes = [
@@ -88,7 +100,7 @@ export async function enviarSolicitacao({
       deny: [PermissionFlagsBits.ViewChannel]
     },
     {
-      id: guild.members.me.id,
+      id: botMembro.id,
       allow: [
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.SendMessages,
@@ -116,33 +128,29 @@ export async function enviarSolicitacao({
     permissionOverwrites: permissoes
   });
 
-  await canal.send({
-    embeds: [embed],
-    components: [botoes]
-  });
+  try {
+    await canal.send({
+      embeds: [embed],
+      components: [botoes]
+    });
 
-  return {
-    sucesso: true,
-    destino: 'canal_privado',
-    canalId: canal.id,
-    solicitacaoId
-  };
-}
+    await banco.query(
+      `UPDATE verificacoes
+       SET canal_id = $1,
+           atualizado_em = NOW()
+       WHERE id = $2
+         AND status = 'pendente'`,
+      [canal.id, solicitacaoId]
+    );
 
-async function buscarSolicitacao(solicitanteId, indicadorId) {
-  const { banco } = await import('../../database/conexao.js');
-
-  const resultado = await banco.query(
-    `SELECT id
-     FROM verificacoes
-     WHERE solicitante_id = $1
-       AND indicador_id = $2
-       AND metodo = 'indicacao'
-       AND status = 'pendente'
-     ORDER BY criado_em DESC
-     LIMIT 1`,
-    [solicitanteId, indicadorId]
-  );
-
-  return resultado.rows[0]?.id ?? null;
+    return {
+      sucesso: true,
+      destino: 'canal_privado',
+      canalId: canal.id,
+      solicitacaoId
+    };
+  } catch (erro) {
+    await canal.delete().catch(() => {});
+    throw erro;
+  }
 }
