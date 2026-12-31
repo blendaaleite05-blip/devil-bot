@@ -1,7 +1,8 @@
 import {
   Client,
   GatewayIntentBits,
-  Events
+  Events,
+  Partials
 } from 'discord.js';
 
 import { config } from './config/ambiente.js';
@@ -33,6 +34,10 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent
+  ],
+
+  partials: [
+    Partials.Message
   ]
 });
 
