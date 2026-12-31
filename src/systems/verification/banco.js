@@ -1,3 +1,4 @@
+
 import { banco } from '../../database/conexao.js';
 
 export async function prepararVerificacao() {
@@ -9,18 +10,28 @@ export async function prepararVerificacao() {
       metodo VARCHAR(20) NOT NULL,
       status VARCHAR(20) NOT NULL DEFAULT 'pendente',
       tentativas INTEGER NOT NULL DEFAULT 0,
-      criado_em TIMESTAMPTZ DEFAULT NOW(),
-      atualizado_em TIMESTAMPTZ DEFAULT NOW()
+      criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expira_em TIMESTAMPTZ,
+      respondido_em TIMESTAMPTZ
     );
+
+    CREATE INDEX IF NOT EXISTS idx_verificacoes_solicitante
+    ON verificacoes (solicitante_id);
+
+    CREATE INDEX IF NOT EXISTS idx_verificacoes_indicador
+    ON verificacoes (indicador_id);
 
     CREATE TABLE IF NOT EXISTS codigos_acesso (
       id BIGSERIAL PRIMARY KEY,
       codigo_hash TEXT UNIQUE NOT NULL,
       usos_maximos INTEGER NOT NULL DEFAULT 1,
       usos_atuais INTEGER NOT NULL DEFAULT 0,
-      expira_em TIMESTAMPTZ,
       ativo BOOLEAN NOT NULL DEFAULT TRUE,
-      criado_em TIMESTAMPTZ DEFAULT NOW()
+      expira_em TIMESTAMPTZ,
+      criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+
+  console.log('Banco da verificação preparado!');
 }
