@@ -65,7 +65,7 @@ export async function obterOuCriarThreadTellonym({
   if (!thread) {
     const arquivadas = await canal.threads.fetchArchived({
       type: 'public',
-      limit: 100
+      fetchAll: true
     });
 
     thread = arquivadas.threads.find(
