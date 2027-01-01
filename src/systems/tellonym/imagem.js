@@ -1,5 +1,6 @@
 
 import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { desenharOrnamentosTellonym } from './ornamentos.js';
 
 const LARGURA = 1100;
 const ALTURA = 430;
@@ -24,20 +25,20 @@ function carregarImagem(url) {
 }
 
 function desenharFundo(ctx) {
-  const fundo = ctx.createLinearGradient(0, 0, 1100, 430);
+  const fundo = ctx.createLinearGradient(0, 0, LARGURA, ALTURA);
   fundo.addColorStop(0, '#080507');
   fundo.addColorStop(0.48, '#1C050D');
   fundo.addColorStop(1, '#080507');
 
   ctx.fillStyle = fundo;
-  ctx.fillRect(0, 0, 1100, 430);
+  ctx.fillRect(0, 0, LARGURA, ALTURA);
 
   const brilho = ctx.createRadialGradient(550, 10, 10, 550, 10, 520);
   brilho.addColorStop(0, 'rgba(160, 0, 43, 0.24)');
   brilho.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
   ctx.fillStyle = brilho;
-  ctx.fillRect(0, 0, 1100, 430);
+  ctx.fillRect(0, 0, LARGURA, ALTURA);
 
   ctx.save();
   ctx.shadowColor = CORES.vermelho;
@@ -64,161 +65,6 @@ function desenharFundo(ctx) {
   }
 
   ctx.restore();
-}
-
-function desenharBrilho(ctx, x, y, tamanho = 12) {
-  ctx.save();
-  ctx.shadowColor = CORES.vermelhoClaro;
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = '#FF5475';
-
-  ctx.beginPath();
-  ctx.moveTo(x, y - tamanho);
-  ctx.lineTo(x + tamanho * 0.16, y - tamanho * 0.16);
-  ctx.lineTo(x + tamanho, y);
-  ctx.lineTo(x + tamanho * 0.16, y + tamanho * 0.16);
-  ctx.lineTo(x, y + tamanho);
-  ctx.lineTo(x - tamanho * 0.16, y + tamanho * 0.16);
-  ctx.lineTo(x - tamanho, y);
-  ctx.lineTo(x - tamanho * 0.16, y - tamanho * 0.16);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function desenharCorrente(ctx, x, y, quantidade, tamanho, inclinacao = 0) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(inclinacao);
-
-  for (let i = 0; i < quantidade; i++) {
-    const posicao = i * tamanho * 0.85;
-
-    ctx.save();
-    ctx.translate(posicao, Math.sin(i * 0.55) * 5);
-    ctx.rotate(i % 2 === 0 ? 0.25 : -0.25);
-
-    ctx.strokeStyle = '#54101F';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, tamanho * 0.65, tamanho * 0.34, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(210, 75, 105, 0.38)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, tamanho * 0.52, tamanho * 0.23, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  ctx.restore();
-}
-
-function desenharLaco(ctx, x, y) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.strokeStyle = '#8E1735';
-  ctx.fillStyle = '#20050D';
-  ctx.lineWidth = 3;
-  ctx.shadowColor = '#B50932';
-  ctx.shadowBlur = 8;
-
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(-45, -48, -85, -22, -65, 12);
-  ctx.bezierCurveTo(-43, 35, -18, 13, 0, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(45, -48, 85, -22, 65, 12);
-  ctx.bezierCurveTo(43, 35, 18, 13, 0, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 12, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(-6, 8);
-  ctx.bezierCurveTo(-16, 48, -34, 64, -28, 90);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(6, 8);
-  ctx.bezierCurveTo(18, 42, 22, 55, 16, 78);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function desenharLabios(ctx, x, y, escala = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(escala, escala);
-  ctx.fillStyle = '#7D0A29';
-  ctx.strokeStyle = '#B50932';
-  ctx.lineWidth = 2;
-  ctx.shadowColor = '#B50932';
-  ctx.shadowBlur = 12;
-
-  ctx.beginPath();
-  ctx.moveTo(-58, 0);
-  ctx.bezierCurveTo(-35, -28, -14, -23, 0, -9);
-  ctx.bezierCurveTo(14, -23, 35, -28, 58, 0);
-  ctx.bezierCurveTo(35, 31, 14, 35, 0, 17);
-  ctx.bezierCurveTo(-14, 35, -35, 31, -58, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(-49, 0);
-  ctx.bezierCurveTo(-20, -9, 20, -9, 49, 0);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function desenharTridente(ctx, x, y) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.strokeStyle = '#81112D';
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, 100);
-  ctx.moveTo(0, 24);
-  ctx.bezierCurveTo(-25, 18, -30, -5, -27, -20);
-  ctx.moveTo(0, 24);
-  ctx.bezierCurveTo(25, 18, 30, -5, 27, -20);
-  ctx.moveTo(0, 24);
-  ctx.lineTo(0, -28);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function desenharOrnamentos(ctx) {
-  desenharLaco(ctx, 105, 75);
-  desenharCorrente(ctx, 380, 35, 13, 22, 0.08);
-  desenharCorrente(ctx, 45, 315, 9, 20, -0.75);
-  desenharTridente(ctx, 65, 275);
-  desenharLabios(ctx, 75, 350, 0.75);
-
-  desenharBrilho(ctx, 330, 38, 13);
-  desenharBrilho(ctx, 780, 105, 9);
-  desenharBrilho(ctx, 1050, 280, 10);
-  desenharBrilho(ctx, 260, 210, 6);
 }
 
 async function desenharAvatar(ctx, imagem, x, y, tamanho) {
@@ -550,7 +396,7 @@ export async function gerarImagemTellonym({
   const ctx = canvas.getContext('2d');
 
   desenharFundo(ctx);
-  desenharOrnamentos(ctx);
+  desenharOrnamentosTellonym(ctx);
 
   const avatarAutor = anonimo
     ? null
