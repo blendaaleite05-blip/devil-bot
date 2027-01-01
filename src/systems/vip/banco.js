@@ -1,3 +1,4 @@
+
 import { banco } from '../../database/conexao.js';
 
 export async function prepararBancoVIP() {
@@ -45,11 +46,15 @@ export async function prepararBancoVIP() {
             (tipo = 'permanente' AND expira_em IS NULL)
             OR
             (tipo = '30_dias' AND expira_em IS NOT NULL)
-          ),
-
-        CONSTRAINT devil_vip_usuario_unico
-          UNIQUE (guild_id, usuario_id)
+          )
       );
+
+      ALTER TABLE devil_vips
+        DROP CONSTRAINT IF EXISTS devil_vip_usuario_unico;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_devil_vip_usuario_ativo
+        ON devil_vips (guild_id, usuario_id)
+        WHERE status = 'ativo';
 
       CREATE TABLE IF NOT EXISTS devil_vip_solicitacoes (
         id BIGSERIAL PRIMARY KEY,
