@@ -88,7 +88,7 @@ export async function publicarTellonym({
     canalDiscordId: canal.id
   });
 
-  let mensagemPublicacao;
+  let mensagemPublicacao = null;
 
   try {
     const arquivo = new AttachmentBuilder(imagem, {
@@ -117,16 +117,19 @@ export async function publicarTellonym({
     );
 
   } catch (erro) {
+    if (mensagemPublicacao) {
+      await mensagemPublicacao.delete().catch(() => {});
+    }
+
     await banco.query(
       `DELETE FROM tellonym_publicacoes
        WHERE id = $1`,
       [publicacao.id]
-    );
+    ).catch(() => {});
 
     throw erro;
   }
 
-  // Envia a barrinha ornamental em uma mensagem separada.
   if (configuracao.divisoria?.ativada) {
     try {
       const divisoria = await obterDivisoriaTellonym(guild.id);
