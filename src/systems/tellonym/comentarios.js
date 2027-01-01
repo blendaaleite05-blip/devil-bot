@@ -50,12 +50,10 @@ async function buscarThreadArquivada(canal, nomeThread) {
     });
 
     const encontrada = pagina.threads.find(
-      (item) => item.name === nomeThread
+      item => item.name === nomeThread
     );
 
-    if (encontrada) {
-      return encontrada;
-    }
+    if (encontrada) return encontrada;
 
     if (!pagina.hasMore || pagina.threads.size === 0) {
       break;
@@ -150,10 +148,7 @@ export async function publicarComentarioTellonym({
     })
   };
 
-  const {
-    mensagem,
-    thread
-  } = await obterOuCriarThreadTellonym({
+  const { mensagem, thread } = await obterOuCriarThreadTellonym({
     guild: interaction.guild,
     publicacao
   });
@@ -182,17 +177,33 @@ export async function publicarComentarioTellonym({
   const publicacaoAtualizada = await obterTellonym(publicacaoId);
 
   if (!publicacaoAtualizada) {
-    throw new Error('Não foi possível atualizar a contagem de comentários.');
+    console.error(
+      'Comentário salvo, mas não foi possível consultar a contagem atualizada.'
+    );
+
+    return {
+      sucesso: true,
+      comentarioId: comentario.id,
+      quantidadeComentarios: null,
+      threadId: thread.id
+    };
   }
 
-  await mensagem.edit({
-    components: construirBotoesPublicacao({
-      publicacaoId,
-      quantidadeComentarios:
-        publicacaoAtualizada.quantidade_comentarios,
-      configuracao
-    })
-  });
+  try {
+    await mensagem.edit({
+      components: construirBotoesPublicacao({
+        publicacaoId,
+        quantidadeComentarios:
+          publicacaoAtualizada.quantidade_comentarios,
+        configuracao
+      })
+    });
+  } catch (erro) {
+    console.error(
+      'Comentário publicado, mas não foi possível atualizar o contador:',
+      erro
+    );
+  }
 
   return {
     sucesso: true,
