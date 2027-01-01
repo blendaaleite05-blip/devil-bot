@@ -308,25 +308,32 @@ function desenharCoroa(ctx, x, y) {
 
 function textoAjustado(ctx, texto, x, y, largura, tamanho, minimo = 12) {
   let fonte = tamanho;
+  const original = String(texto);
 
   while (fonte > minimo) {
     ctx.font = `bold ${fonte}px sans-serif`;
-    if (ctx.measureText(texto).width <= largura) break;
+    if (ctx.measureText(original).width <= largura) break;
     fonte--;
   }
 
   ctx.font = `bold ${fonte}px sans-serif`;
-  let final = String(texto);
+
+  let final = original;
 
   while (final.length && ctx.measureText(`${final}…`).width > largura) {
     final = final.slice(0, -1);
   }
 
-  ctx.fillText(
-    final.length < String(texto).length ? `${final}…` : final,
-    x,
-    y
-  );
+  const textoFinal = final.length < original.length
+    ? `${final}…`
+    : final;
+
+  ctx.fillText(textoFinal, x, y);
+
+  return {
+    fonte,
+    largura: ctx.measureText(textoFinal).width
+  };
 }
 
 async function desenharAutor(ctx, autor, anonimo, avatar) {
@@ -355,17 +362,31 @@ async function desenharAutor(ctx, autor, anonimo, avatar) {
   ctx.textBaseline = 'top';
   ctx.fillStyle = CORES.branco;
 
-  textoAjustado(ctx, nome, 245, 103, 310, 32, 18);
+  const resultadoNome = textoAjustado(
+    ctx,
+    nome,
+    245,
+    103,
+    anonimo ? 310 : 235,
+    32,
+    18
+  );
 
   if (!anonimo) {
-    ctx.font = 'bold 32px sans-serif';
-    const larguraNome = Math.min(ctx.measureText(nome).width, 250);
-    desenharCoroa(ctx, 245 + larguraNome + 10, 101);
+    desenharCoroa(
+      ctx,
+      245 + resultadoNome.largura + 9,
+      101
+    );
   }
 
   ctx.fillStyle = anonimo ? '#C7AEB7' : '#F07898';
   ctx.font = '22px sans-serif';
-  ctx.fillText(anonimo ? '@anonimo' : autor?.arroba || '@membro', 245, 148);
+  ctx.fillText(
+    anonimo ? '@anonimo' : autor?.arroba || '@membro',
+    245,
+    148
+  );
 }
 
 async function desenharDestinatarios(ctx, destinatarios) {
@@ -473,7 +494,7 @@ function desenharMensagem(ctx, conteudo) {
   ctx.restore();
 }
 
-function desenharRodape(ctx) {
+function desenharRodape(ctx, dataPublicacao = new Date()) {
   ctx.save();
 
   ctx.strokeStyle = 'rgba(190, 15, 55, 0.65)';
@@ -502,11 +523,17 @@ function desenharRodape(ctx) {
     ctx.fill();
   }
 
+  const horario = new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'America/Sao_Paulo'
+  }).format(dataPublicacao);
+
   ctx.fillStyle = CORES.secundario;
   ctx.font = '19px sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  ctx.fillText('há poucos segundos', 1040, 385);
+  ctx.fillText(horario, 1040, 385);
 
   ctx.restore();
 }
@@ -532,7 +559,7 @@ export async function gerarImagemTellonym({
   await desenharAutor(ctx, autor, anonimo, avatarAutor);
   await desenharDestinatarios(ctx, destinatarios);
   desenharMensagem(ctx, conteudo);
-  desenharRodape(ctx);
+  desenharRodape(ctx, new Date());
 
   return canvas.toBuffer('image/png');
 }
