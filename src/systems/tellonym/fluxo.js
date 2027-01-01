@@ -86,9 +86,9 @@ async function selecionarDestinatarios(interaction) {
   envio.destinatarios = interaction.values.slice(0, limite);
   enviosPendentes.set(chave, envio);
 
-  await interaction.reply({
-    content: `${envio.destinatarios.length} destinatário(s) selecionado(s).`,
-    ephemeral: true
+  await interaction.update({
+    content: `${envio.destinatarios.length} destinatário(s) selecionado(s). Você pode alterar a seleção ou continuar.`,
+    components: construirSelecaoDestinatarios(configuracao)
   });
 }
 
