@@ -101,6 +101,16 @@ async function continuarEnvio(interaction) {
 
   const configuracao = await obterConfiguracaoCompletaTellonym(interaction.guild.id);
 
+  if (
+    envio.destinatarios.length === 0 &&
+    !configuracao.envio.permitirSemDestinatario
+  ) {
+    return interaction.update({
+      content: 'Você precisa selecionar pelo menos um destinatário para continuar.',
+      components: construirSelecaoDestinatarios(configuracao)
+    });
+  }
+
   await interaction.update({
     content: 'Como deseja publicar sua mensagem?',
     components: construirEscolhaAnonimato(configuracao)
