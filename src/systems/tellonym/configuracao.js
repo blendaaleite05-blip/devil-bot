@@ -21,7 +21,7 @@ export const configuracaoTellonymPadrao = {
 
   visual: {
     largura: 1100,
-    altura: 560,
+    altura: 430,
     corFundo: '#10090D',
     corBorda: '#8F1838',
     corDetalhes: '#C52B50',
