@@ -1,0 +1,179 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder
+} from 'discord.js';
+
+import { banco } from '../../database/conexao.js';
+
+async function enviarAvisoExpiracao(client, vip) {
+  try {
+    const usuario = await client.users.fetch(vip.usuario_id);
+
+    const embed = new EmbedBuilder()
+      .setColor('#8B1E3F')
+      .setTitle('🩸 Seu VIP está chegando ao fim')
+      .setDescription(
+        'Seu período VIP está perto de terminar.\n\n' +
+        'Você ainda tem **2 dias** para decidir o que deseja fazer.\n\n' +
+        'Escolha abaixo se deseja renovar ou cancelar seu VIP.'
+      )
+      .setFooter({
+        text: 'DIABAS • Sua presença faz parte do nosso inferno'
+      });
+
+    const botoes = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`vip:renovar:${vip.id}`)
+        .setLabel('Renovar')
+        .setStyle(ButtonStyle.Success),
+
+      new ButtonBuilder()
+        .setCustomId(`vip:cancelar:${vip.id}`)
+        .setLabel('Cancelar')
+        .setStyle(ButtonStyle.Danger)
+    );
+
+    await usuario.send({
+      embeds: [embed],
+      components: [botoes]
+    });
+
+    await banco.query(
+      `UPDATE devil_vips
+       SET aviso_expiracao_em = NOW()
+       WHERE id = $1
+         AND status = 'ativo'`,
+      [vip.id]
+    );
+
+    return true;
+  } catch (erro) {
+    console.error(
+      `Não foi possível enviar o aviso do VIP ${vip.id}:`,
+      erro
+    );
+
+    return false;
+  }
+}
+
+async function expirarVIP(guild, vip) {
+  const membro = await guild.members.fetch(
+    vip.usuario_id
+  ).catch(() => null);
+
+  const configuracao = await banco.query(
+    `SELECT configuracoes
+     FROM devil_vip_configuracoes
+     WHERE guild_id = $1`,
+    [guild.id]
+  );
+
+  const cargoVipId =
+    configuracao.rows[0]?.configuracoes?.cargoVipId;
+
+  if (membro && cargoVipId) {
+    const cargoVip = await guild.roles.fetch(
+      cargoVipId
+    ).catch(() => null);
+
+    if (cargoVip && membro.roles.cache.has(cargoVip.id)) {
+      await membro.roles.remove(
+        cargoVip,
+        'VIP expirado automaticamente'
+      );
+    }
+  }
+
+  if (vip.canal_voz_id) {
+    const canal = await guild.channels.fetch(
+      vip.canal_voz_id
+    ).catch(() => null);
+
+    if (canal) {
+      await canal.delete('VIP expirado automaticamente');
+    }
+  }
+
+  if (vip.cargo_amigos_id) {
+    const cargo = await guild.roles.fetch(
+      vip.cargo_amigos_id
+    ).catch(() => null);
+
+    if (cargo) {
+      await cargo.delete('VIP expirado automaticamente');
+    }
+  }
+
+  await banco.query(
+    `UPDATE devil_vips
+     SET
+       status = 'expirado',
+       atualizado_em = NOW()
+     WHERE id = $1
+       AND status = 'ativo'`,
+    [vip.id]
+  );
+
+  await banco.query(
+    `INSERT INTO devil_vip_historico (
+      guild_id,
+      usuario_id,
+      acao,
+      detalhes
+    )
+    VALUES ($1, $2, $3, $4)`,
+    [
+      guild.id,
+      vip.usuario_id,
+      'vip_expirado',
+      JSON.stringify({
+        motivo: 'Prazo de 30 dias encerrado.'
+      })
+    ]
+  );
+}
+
+export async function verificarVIPs(client) {
+  const avisos = await banco.query(
+    `SELECT *
+     FROM devil_vips
+     WHERE status = 'ativo'
+       AND tipo = '30_dias'
+       AND expira_em > NOW()
+       AND expira_em <= NOW() + INTERVAL '2 days'
+       AND aviso_expiracao_em IS NULL`
+  );
+
+  for (const vip of avisos.rows) {
+    await enviarAvisoExpiracao(client, vip);
+  }
+
+  const expirados = await banco.query(
+    `SELECT *
+     FROM devil_vips
+     WHERE status = 'ativo'
+       AND tipo = '30_dias'
+       AND expira_em <= NOW()`
+  );
+
+  for (const vip of expirados.rows) {
+    try {
+      const guild = await client.guilds.fetch(vip.guild_id);
+
+      await expirarVIP(guild, vip);
+    } catch (erro) {
+      console.error(
+        `Erro ao expirar o VIP ${vip.id}:`,
+        erro
+      );
+    }
+  }
+
+  return {
+    avisos: avisos.rows.length,
+    expirados: expirados.rows.length
+  };
+}
