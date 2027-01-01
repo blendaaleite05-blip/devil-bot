@@ -39,7 +39,7 @@ export function construirFormularioComentario(configuracao, publicacaoId) {
 }
 
 async function buscarThreadArquivada(canal, nomeThread) {
-  let cursor = undefined;
+  let cursor = null;
   let ultimoCursor = null;
 
   while (true) {
@@ -68,7 +68,7 @@ async function buscarThreadArquivada(canal, nomeThread) {
     }
 
     ultimoCursor = threadMaisAntiga.id;
-    cursor = threadMaisAntiga;
+    cursor = threadMaisAntiga.id;
   }
 
   return null;
