@@ -1,4 +1,3 @@
-
 import {
   Client,
   GatewayIntentBits,
@@ -37,6 +36,10 @@ import {
   verificarSolicitacoesExpiradas
 } from './systems/verification/expiracao.js';
 
+import {
+  verificarVIPs
+} from './systems/vip/rotina.js';
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -51,6 +54,7 @@ const client = new Client({
 });
 
 let rotinaExpiracaoAtiva = false;
+let rotinaVIPAtiva = false;
 
 async function executarExpiracao() {
   try {
@@ -83,6 +87,34 @@ function iniciarRotinaExpiracao() {
 
   setInterval(() => {
     executarExpiracao();
+  }, 60_000);
+}
+
+async function executarRotinaVIP() {
+  try {
+    const resultado = await verificarVIPs(client);
+
+    if (resultado.avisos > 0 || resultado.expirados > 0) {
+      console.log(
+        `VIP: ${resultado.avisos} aviso(s) enviado(s); ${resultado.expirados} VIP(s) expirado(s).`
+      );
+    }
+  } catch (erro) {
+    console.error('Erro na rotina VIP:', erro);
+  }
+}
+
+function iniciarRotinaVIP() {
+  if (rotinaVIPAtiva) return;
+
+  rotinaVIPAtiva = true;
+
+  console.log('Rotina VIP ativada!');
+
+  executarRotinaVIP();
+
+  setInterval(() => {
+    executarRotinaVIP();
   }, 60_000);
 }
 
@@ -120,6 +152,7 @@ client.once(Events.ClientReady, (bot) => {
   console.log('--------------------------------');
 
   iniciarRotinaExpiracao();
+  iniciarRotinaVIP();
 });
 
 process.on('unhandledRejection', (erro) => {
