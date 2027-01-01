@@ -38,6 +38,42 @@ export function construirFormularioComentario(configuracao, publicacaoId) {
     );
 }
 
+async function buscarThreadArquivada(canal, nomeThread) {
+  let cursor = undefined;
+  let ultimoCursor = null;
+
+  while (true) {
+    const pagina = await canal.threads.fetchArchived({
+      type: 'public',
+      limit: 100,
+      ...(cursor ? { before: cursor } : {})
+    });
+
+    const encontrada = pagina.threads.find(
+      (item) => item.name === nomeThread
+    );
+
+    if (encontrada) {
+      return encontrada;
+    }
+
+    if (!pagina.hasMore || pagina.threads.size === 0) {
+      break;
+    }
+
+    const threadMaisAntiga = pagina.threads.last();
+
+    if (!threadMaisAntiga || threadMaisAntiga.id === ultimoCursor) {
+      break;
+    }
+
+    ultimoCursor = threadMaisAntiga.id;
+    cursor = threadMaisAntiga;
+  }
+
+  return null;
+}
+
 export async function obterOuCriarThreadTellonym({
   guild,
   publicacao
@@ -63,14 +99,7 @@ export async function obterOuCriarThreadTellonym({
   let thread = mensagem.thread;
 
   if (!thread) {
-    const arquivadas = await canal.threads.fetchArchived({
-      type: 'public',
-      fetchAll: true
-    });
-
-    thread = arquivadas.threads.find(
-      (item) => item.name === nomeThread
-    );
+    thread = await buscarThreadArquivada(canal, nomeThread);
   }
 
   if (!thread) {
