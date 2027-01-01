@@ -16,13 +16,15 @@ const CORES_PADRAO = {
 
 function obterCores(configuracao) {
   const visual = configuracao?.visual || {};
+  const corPrincipal = configuracao?.painel?.cor;
 
   return {
     ...CORES_PADRAO,
-    vermelho: visual.corDetalhes || CORES_PADRAO.vermelho,
-    vermelhoClaro: visual.corDetalhes || CORES_PADRAO.vermelhoClaro,
-    vermelhoEscuro: visual.corBorda || CORES_PADRAO.vermelhoEscuro,
+    vermelho: corPrincipal || visual.corDetalhes || CORES_PADRAO.vermelho,
+    vermelhoClaro: corPrincipal || visual.corDetalhes || CORES_PADRAO.vermelhoClaro,
+    vermelhoEscuro: corPrincipal || visual.corBorda || CORES_PADRAO.vermelhoEscuro,
     branco: visual.corTexto || CORES_PADRAO.branco,
+    prata: CORES_PADRAO.prata,
     secundario: visual.corTextoSecundario || CORES_PADRAO.secundario
   };
 }
@@ -406,8 +408,8 @@ export async function gerarImagemTellonym({
   destinatarios = [],
   numeroPublicacao = null
 }) {
-  const largura = configuracao?.visual?.largura || LARGURA;
-  const altura = configuracao?.visual?.altura || ALTURA;
+  const largura = LARGURA;
+  const altura = ALTURA;
 
   const canvas = createCanvas(largura, altura);
   const ctx = canvas.getContext('2d');
