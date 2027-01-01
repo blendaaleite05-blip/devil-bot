@@ -30,6 +30,10 @@ import {
 } from './systems/tellonym/banco.js';
 
 import {
+  prepararBancoVIP
+} from './systems/vip/banco.js';
+
+import {
   verificarSolicitacoesExpiradas
 } from './systems/verification/expiracao.js';
 
@@ -90,6 +94,7 @@ async function iniciarBot() {
     await prepararVerificacao();
     await prepararBancoTickets();
     await prepararBancoTellonym();
+    await prepararBancoVIP();
 
     await carregarComandos();
     await carregarEventos(client);
