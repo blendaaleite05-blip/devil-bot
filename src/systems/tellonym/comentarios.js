@@ -129,19 +129,26 @@ export async function publicarComentarioTellonym({
     publicacao
   });
 
-  const comentario = await registrarComentarioTellonym({
-    publicacaoId,
-    autorId: interaction.user.id,
-    conteudo,
-    dadosAutor: identidade
-  });
-
-  await thread.send({
+  const mensagemComentario = await thread.send({
     content: `**${identidade.nome}** comentou:\n${conteudo}`,
     allowedMentions: {
       parse: []
     }
   });
+
+  let comentario;
+
+  try {
+    comentario = await registrarComentarioTellonym({
+      publicacaoId,
+      autorId: interaction.user.id,
+      conteudo,
+      dadosAutor: identidade
+    });
+  } catch (erro) {
+    await mensagemComentario.delete().catch(() => {});
+    throw erro;
+  }
 
   const publicacaoAtualizada = await obterTellonym(publicacaoId);
 
