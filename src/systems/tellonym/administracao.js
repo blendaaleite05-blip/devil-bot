@@ -354,6 +354,31 @@ export async function processarUploadBarrinhaTellonym(message) {
   return true;
 }
 
+function criarBotoesOpcoesEnvio(c) {
+  const opcoes = [
+    ['anonimo', 'Permitir anonimato', c.envio.permitirAnonimo],
+    ['identificado', 'Permitir identificação', c.envio.permitirIdentificacao],
+    ['sem_destinatario', 'Permitir envio sem destinatário', c.envio.permitirSemDestinatario]
+  ];
+
+  return [
+    new ActionRowBuilder().addComponents(
+      ...opcoes.map(([chave, nome, ativo]) =>
+        new ButtonBuilder()
+          .setCustomId(`tellonym:admin:toggle_envio:${chave}`)
+          .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
+          .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
+      )
+    ),
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('tellonym:admin:voltar')
+        .setLabel('Voltar')
+        .setStyle(ButtonStyle.Secondary)
+    )
+  ];
+}
+
 export async function processarAdministracaoTellonym(interaction) {
   if (!interaction.customId?.startsWith('tellonym:admin:')) {
     return false;
@@ -370,25 +395,21 @@ export async function processarAdministracaoTellonym(interaction) {
   }
 
   const id = interaction.customId;
-  const c = await obterConfiguracaoCompletaTellonym(
-    interaction.guild.id
-  );
+  const guild = interaction.guild;
+  const c = await obterConfiguracaoCompletaTellonym(guild.id);
 
   if (interaction.isChannelSelectMenu()) {
     const canalId = interaction.values[0];
 
     if (id === 'tellonym:admin:canal_painel') {
-      c.canalPainelId = canalId;
+      await atualizarConfiguracaoTellonym(guild.id, {
+        canalPainelId: canalId
+      });
     } else if (id === 'tellonym:admin:canal_publicacoes') {
-      c.canalPublicacoesId = canalId;
-    } else {
-      return true;
+      await atualizarConfiguracaoTellonym(guild.id, {
+        canalPublicacoesId: canalId
+      });
     }
-
-    await atualizarConfiguracaoTellonym(
-      interaction.guild.id,
-      c
-    );
 
     await atualizarPainel(interaction);
     return true;
@@ -406,22 +427,19 @@ export async function processarAdministracaoTellonym(interaction) {
         return true;
       }
 
-      await atualizarConfiguracaoTellonym(
-        interaction.guild.id,
-        {
-          painel: {
-            titulo: interaction.fields.getTextInputValue('titulo'),
-            descricao: interaction.fields.getTextInputValue('descricao'),
-            textoBotao: interaction.fields.getTextInputValue('botao'),
-            cor
-          },
-          comentarios: {
-            textoBotao: interaction.fields.getTextInputValue('comentarios')
-          }
+      await atualizarConfiguracaoTellonym(guild.id, {
+        painel: {
+          titulo: interaction.fields.getTextInputValue('titulo'),
+          descricao: interaction.fields.getTextInputValue('descricao'),
+          textoBotao: interaction.fields.getTextInputValue('botao'),
+          cor
+        },
+        comentarios: {
+          textoBotao: interaction.fields.getTextInputValue('comentarios')
         }
-      );
+      });
 
-      await atualizarPainelPublico(interaction.guild).catch(erro => {
+      await atualizarPainelPublico(guild).catch(erro => {
         console.error('Erro ao atualizar painel público do Tellonym:', erro);
       });
 
@@ -434,21 +452,10 @@ export async function processarAdministracaoTellonym(interaction) {
     }
 
     if (id === 'tellonym:admin:salvar_botoes_comentarios') {
-      const textoComentar = interaction.fields
-        .getTextInputValue('texto_comentar')
-        .trim();
-
-      const emojiComentar = interaction.fields
-        .getTextInputValue('emoji_comentar')
-        .trim();
-
-      const textoVer = interaction.fields
-        .getTextInputValue('texto_ver')
-        .trim();
-
-      const emojiVer = interaction.fields
-        .getTextInputValue('emoji_ver')
-        .trim();
+      const textoComentar = interaction.fields.getTextInputValue('texto_comentar').trim();
+      const emojiComentar = interaction.fields.getTextInputValue('emoji_comentar').trim();
+      const textoVer = interaction.fields.getTextInputValue('texto_ver').trim();
+      const emojiVer = interaction.fields.getTextInputValue('emoji_ver').trim();
 
       if (!textoComentar || !textoVer || !emojiComentar || !emojiVer) {
         await interaction.reply({
@@ -458,17 +465,14 @@ export async function processarAdministracaoTellonym(interaction) {
         return true;
       }
 
-      await atualizarConfiguracaoTellonym(
-        interaction.guild.id,
-        {
-          comentarios: {
-            textoBotaoComentar: textoComentar,
-            emojiBotaoComentar: emojiComentar,
-            textoBotaoVer: textoVer,
-            emojiBotaoVer: emojiVer
-          }
+      await atualizarConfiguracaoTellonym(guild.id, {
+        comentarios: {
+          textoBotaoComentar: textoComentar,
+          emojiBotaoComentar: emojiComentar,
+          textoBotaoVer: textoVer,
+          emojiBotaoVer: emojiVer
         }
-      );
+      });
 
       await interaction.reply({
         content: '🩸 Os textos e emojis dos botões foram salvos para as próximas publicações.',
@@ -485,10 +489,8 @@ export async function processarAdministracaoTellonym(interaction) {
 
   if (id === 'tellonym:admin:enviar_barrinha') {
     uploadsPendentes.set(
-      `${interaction.guild.id}:${interaction.user.id}`,
-      {
-        canalId: interaction.channelId
-      }
+      `${guild.id}:${interaction.user.id}`,
+      { canalId: interaction.channelId }
     );
 
     await interaction.reply({
@@ -504,21 +506,13 @@ export async function processarAdministracaoTellonym(interaction) {
   }
 
   if (id === 'tellonym:admin:remover_barrinha') {
-    await removerDivisoriaTellonym(interaction.guild.id);
+    await removerDivisoriaTellonym(guild.id);
 
-    await atualizarConfiguracaoTellonym(
-      interaction.guild.id,
-      {
-        divisoria: {
-          ativada: false
-        }
-      }
-    );
+    await atualizarConfiguracaoTellonym(guild.id, {
+      divisoria: { ativada: false }
+    });
 
-    await interaction.update(
-      await criarPainelAdministracaoTellonym(interaction.guild)
-    );
-
+    await atualizarPainel(interaction);
     return true;
   }
 
@@ -533,33 +527,11 @@ export async function processarAdministracaoTellonym(interaction) {
   }
 
   if (id === 'tellonym:admin:opcoes') {
-    const opcoes = [
-      ['anonimo', 'Permitir anonimato', c.envio.permitirAnonimo],
-      ['identificado', 'Permitir identificação', c.envio.permitirIdentificacao],
-      ['sem_destinatario', 'Permitir envio sem destinatário', c.envio.permitirSemDestinatario]
-    ];
-
-    const botoes = opcoes.map(([chave, nome, ativo]) =>
-      new ButtonBuilder()
-        .setCustomId(`tellonym:admin:toggle_envio:${chave}`)
-        .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
-        .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
-    );
-
     await interaction.update({
       content: '**OPÇÕES DE ENVIO**\nSelecione o que deseja permitir.',
       embeds: [],
-      components: [
-        new ActionRowBuilder().addComponents(...botoes),
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId('tellonym:admin:voltar')
-            .setLabel('Voltar')
-            .setStyle(ButtonStyle.Secondary)
-        )
-      ]
+      components: criarBotoesOpcoesEnvio(c)
     });
-
     return true;
   }
 
@@ -579,7 +551,7 @@ export async function processarAdministracaoTellonym(interaction) {
 
     if (
       propriedade !== 'permitirSemDestinatario' &&
-      novoValor === false &&
+      !novoValor &&
       (
         (opcao === 'anonimo' && !c.envio.permitirIdentificacao) ||
         (opcao === 'identificado' && !c.envio.permitirAnonimo)
@@ -592,50 +564,29 @@ export async function processarAdministracaoTellonym(interaction) {
       return true;
     }
 
-    c.envio[propriedade] = novoValor;
+    await atualizarConfiguracaoTellonym(guild.id, {
+      envio: {
+        [propriedade]: novoValor
+      }
+    });
 
-    await atualizarConfiguracaoTellonym(
-      interaction.guild.id,
-      { envio: c.envio }
-    );
-
-    const opcoes = [
-      ['anonimo', 'Permitir anonimato', c.envio.permitirAnonimo],
-      ['identificado', 'Permitir identificação', c.envio.permitirIdentificacao],
-      ['sem_destinatario', 'Permitir envio sem destinatário', c.envio.permitirSemDestinatario]
-    ];
-
-    const botoes = opcoes.map(([chave, nome, ativo]) =>
-      new ButtonBuilder()
-        .setCustomId(`tellonym:admin:toggle_envio:${chave}`)
-        .setLabel(`${ativo ? '🟢' : '🔴'} ${nome}`)
-        .setStyle(ativo ? ButtonStyle.Success : ButtonStyle.Secondary)
-    );
+    const atualizada = await obterConfiguracaoCompletaTellonym(guild.id);
 
     await interaction.update({
       content: '**OPÇÕES DE ENVIO**\nSelecione o que deseja permitir.',
       embeds: [],
-      components: [
-        new ActionRowBuilder().addComponents(...botoes),
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId('tellonym:admin:voltar')
-            .setLabel('Voltar')
-            .setStyle(ButtonStyle.Secondary)
-        )
-      ]
+      components: criarBotoesOpcoesEnvio(atualizada)
     });
 
     return true;
   }
 
   if (id === 'tellonym:admin:comentarios') {
-    c.comentarios.ativados = !c.comentarios.ativados;
-
-    await atualizarConfiguracaoTellonym(
-      interaction.guild.id,
-      { comentarios: c.comentarios }
-    );
+    await atualizarConfiguracaoTellonym(guild.id, {
+      comentarios: {
+        ativados: !c.comentarios.ativados
+      }
+    });
 
     await atualizarPainel(interaction);
     return true;
@@ -655,9 +606,8 @@ export async function processarAdministracaoTellonym(interaction) {
       return true;
     }
 
-    const canal = await interaction.guild.channels.fetch(
-      c.canalPainelId
-    ).catch(() => null);
+    const canal = await guild.channels.fetch(c.canalPainelId)
+      .catch(() => null);
 
     if (!canal || canal.type !== ChannelType.GuildText) {
       await interaction.reply({
@@ -673,9 +623,8 @@ export async function processarAdministracaoTellonym(interaction) {
       let mensagem = null;
 
       if (c.painel.mensagemId) {
-        mensagem = await canal.messages.fetch(
-          c.painel.mensagemId
-        ).catch(() => null);
+        mensagem = await canal.messages.fetch(c.painel.mensagemId)
+          .catch(() => null);
       }
 
       const conteudo = construirPainelTellonym(c);
@@ -686,21 +635,18 @@ export async function processarAdministracaoTellonym(interaction) {
         mensagem = await canal.send(conteudo);
       }
 
-      await atualizarConfiguracaoTellonym(
-        interaction.guild.id,
-        {
-          painel: {
-            mensagemId: mensagem.id
-          }
+      await atualizarConfiguracaoTellonym(guild.id, {
+        painel: {
+          mensagemId: mensagem.id
         }
-      );
+      });
 
       await interaction.editReply(
         '🩸 O painel do Tellonym foi publicado ou atualizado com sucesso!'
       );
 
       await interaction.message.edit(
-        await criarPainelAdministracaoTellonym(interaction.guild)
+        await criarPainelAdministracaoTellonym(guild)
       ).catch(() => {});
     } catch (erro) {
       console.error('Erro ao publicar painel do Tellonym:', erro);
@@ -727,4 +673,16 @@ export async function processarAdministracaoTellonym(interaction) {
           ephemeral: true
         });
         return true;
-  
+      }
+    }
+
+    await atualizarConfiguracaoTellonym(guild.id, {
+      ativo: !c.ativo
+    });
+
+    await atualizarPainel(interaction);
+    return true;
+  }
+
+  return true;
+}
