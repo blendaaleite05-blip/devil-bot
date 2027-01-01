@@ -5,7 +5,7 @@ import { desenharOrnamentosTellonym } from './ornamentos.js';
 const LARGURA = 1100;
 const ALTURA = 430;
 
-const CORES = {
+const CORES_PADRAO = {
   vermelho: '#B50932',
   vermelhoClaro: '#F02B55',
   vermelhoEscuro: '#650D25',
@@ -13,6 +13,19 @@ const CORES = {
   prata: '#BDAEB5',
   secundario: '#C7AEB7'
 };
+
+function obterCores(configuracao) {
+  const visual = configuracao?.visual || {};
+
+  return {
+    ...CORES_PADRAO,
+    vermelho: visual.corDetalhes || CORES_PADRAO.vermelho,
+    vermelhoClaro: visual.corDetalhes || CORES_PADRAO.vermelhoClaro,
+    vermelhoEscuro: visual.corBorda || CORES_PADRAO.vermelhoEscuro,
+    branco: visual.corTexto || CORES_PADRAO.branco,
+    secundario: visual.corTextoSecundario || CORES_PADRAO.secundario
+  };
+}
 
 function arredondar(ctx, x, y, largura, altura, raio) {
   ctx.beginPath();
@@ -24,13 +37,11 @@ function carregarImagem(url) {
   return loadImage(url).catch(() => null);
 }
 
-function desenharFundo(ctx) {
-  const fundo = ctx.createLinearGradient(0, 0, LARGURA, ALTURA);
-  fundo.addColorStop(0, '#080507');
-  fundo.addColorStop(0.48, '#1C050D');
-  fundo.addColorStop(1, '#080507');
+function desenharFundo(ctx, cores, configuracao) {
+  const visual = configuracao?.visual || {};
+  const corFundo = visual.corFundo || '#10090D';
 
-  ctx.fillStyle = fundo;
+  ctx.fillStyle = corFundo;
   ctx.fillRect(0, 0, LARGURA, ALTURA);
 
   const brilho = ctx.createRadialGradient(550, 10, 10, 550, 10, 520);
@@ -41,22 +52,24 @@ function desenharFundo(ctx) {
   ctx.fillRect(0, 0, LARGURA, ALTURA);
 
   ctx.save();
-  ctx.shadowColor = CORES.vermelho;
+  ctx.shadowColor = cores.vermelho;
   ctx.shadowBlur = 20;
-  ctx.strokeStyle = CORES.vermelhoEscuro;
+  ctx.strokeStyle = cores.vermelhoEscuro;
   ctx.lineWidth = 3;
   arredondar(ctx, 18, 18, 1064, 394, 25);
   ctx.stroke();
   ctx.restore();
 
-  ctx.strokeStyle = 'rgba(240, 43, 85, 0.55)';
+  ctx.strokeStyle = cores.vermelhoClaro;
+  ctx.globalAlpha = 0.55;
   ctx.lineWidth = 1;
   arredondar(ctx, 27, 27, 1046, 376, 19);
   ctx.stroke();
+  ctx.globalAlpha = 1;
 
   ctx.save();
   ctx.globalAlpha = 0.10;
-  ctx.fillStyle = '#B50932';
+  ctx.fillStyle = cores.vermelho;
 
   for (let i = 0; i < 8; i++) {
     ctx.beginPath();
@@ -67,7 +80,7 @@ function desenharFundo(ctx) {
   ctx.restore();
 }
 
-async function desenharAvatar(ctx, imagem, x, y, tamanho) {
+async function desenharAvatar(ctx, imagem, x, y, tamanho, cores) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(x + tamanho / 2, y + tamanho / 2, tamanho / 2, 0, Math.PI * 2);
@@ -76,9 +89,9 @@ async function desenharAvatar(ctx, imagem, x, y, tamanho) {
   if (imagem) {
     ctx.drawImage(imagem, x, y, tamanho, tamanho);
   } else {
-    ctx.fillStyle = '#4A1022';
+    ctx.fillStyle = cores.vermelhoEscuro;
     ctx.fillRect(x, y, tamanho, tamanho);
-    ctx.fillStyle = CORES.branco;
+    ctx.fillStyle = cores.branco;
     ctx.font = `bold ${tamanho * 0.45}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -88,9 +101,9 @@ async function desenharAvatar(ctx, imagem, x, y, tamanho) {
   ctx.restore();
 
   ctx.save();
-  ctx.shadowColor = CORES.vermelhoClaro;
+  ctx.shadowColor = cores.vermelhoClaro;
   ctx.shadowBlur = 13;
-  ctx.strokeStyle = CORES.vermelhoClaro;
+  ctx.strokeStyle = cores.vermelhoClaro;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(x + tamanho / 2, y + tamanho / 2, tamanho / 2, 0, Math.PI * 2);
@@ -98,11 +111,11 @@ async function desenharAvatar(ctx, imagem, x, y, tamanho) {
   ctx.restore();
 }
 
-function desenharDiscord(ctx, x, y, tamanho) {
+function desenharDiscord(ctx, x, y, tamanho, cores) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(tamanho / 100, tamanho / 100);
-  ctx.fillStyle = '#F27B98';
+  ctx.fillStyle = cores.vermelhoClaro;
 
   ctx.beginPath();
   ctx.moveTo(20, 20);
@@ -119,7 +132,7 @@ function desenharDiscord(ctx, x, y, tamanho) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#300711';
+  ctx.fillStyle = cores.vermelhoEscuro;
   ctx.beginPath();
   ctx.ellipse(35, 50, 6, 9, 0, 0, Math.PI * 2);
   ctx.ellipse(65, 50, 6, 9, 0, 0, Math.PI * 2);
@@ -128,12 +141,12 @@ function desenharDiscord(ctx, x, y, tamanho) {
   ctx.restore();
 }
 
-function desenharCoroa(ctx, x, y) {
+function desenharCoroa(ctx, x, y, cores) {
   ctx.save();
-  ctx.fillStyle = '#D20B3D';
-  ctx.strokeStyle = '#FF5475';
+  ctx.fillStyle = cores.vermelho;
+  ctx.strokeStyle = cores.vermelhoClaro;
   ctx.lineWidth = 2;
-  ctx.shadowColor = '#F02B55';
+  ctx.shadowColor = cores.vermelhoClaro;
   ctx.shadowBlur = 10;
 
   ctx.beginPath();
@@ -182,31 +195,31 @@ function textoAjustado(ctx, texto, x, y, largura, tamanho, minimo = 12) {
   };
 }
 
-async function desenharAutor(ctx, autor, anonimo, avatar) {
+async function desenharAutor(ctx, autor, anonimo, avatar, cores, configuracao) {
   const x = 130;
   const y = 92;
 
   if (anonimo) {
     ctx.save();
-    ctx.shadowColor = CORES.vermelhoClaro;
+    ctx.shadowColor = cores.vermelhoClaro;
     ctx.shadowBlur = 18;
-    ctx.strokeStyle = CORES.vermelhoClaro;
+    ctx.strokeStyle = cores.vermelhoClaro;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(x + 42, y + 42, 45, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
-    desenharDiscord(ctx, x + 7, y + 7, 70);
+    desenharDiscord(ctx, x + 7, y + 7, 70, cores);
   } else {
-    await desenharAvatar(ctx, avatar, x, y, 84);
+    await desenharAvatar(ctx, avatar, x, y, 84, cores);
   }
 
   const nome = anonimo ? 'Anônimo' : autor?.nome || 'Membro';
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillStyle = CORES.branco;
+  ctx.fillStyle = cores.branco;
 
   const resultadoNome = textoAjustado(
     ctx,
@@ -218,15 +231,16 @@ async function desenharAutor(ctx, autor, anonimo, avatar) {
     18
   );
 
-  if (!anonimo) {
+  if (!anonimo && configuracao?.visual?.coroaAtivada !== false) {
     desenharCoroa(
       ctx,
       245 + resultadoNome.largura + 9,
-      101
+      101,
+      cores
     );
   }
 
-  ctx.fillStyle = anonimo ? '#C7AEB7' : '#F07898';
+  ctx.fillStyle = anonimo ? cores.secundario : cores.vermelhoClaro;
   ctx.font = '22px sans-serif';
   ctx.fillText(
     anonimo ? '@anonimo' : autor?.arroba || '@membro',
@@ -235,7 +249,7 @@ async function desenharAutor(ctx, autor, anonimo, avatar) {
   );
 }
 
-async function desenharDestinatarios(ctx, destinatarios) {
+async function desenharDestinatarios(ctx, destinatarios, cores) {
   const x = 770;
   const y = 91;
   const alturaLinha = 29;
@@ -243,12 +257,12 @@ async function desenharDestinatarios(ctx, destinatarios) {
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillStyle = '#F4A6BA';
+  ctx.fillStyle = cores.vermelhoClaro;
   ctx.font = 'bold 23px sans-serif';
   ctx.fillText('Mencionados', x, 53);
 
   if (lista.length === 0) {
-    ctx.fillStyle = CORES.secundario;
+    ctx.fillStyle = cores.secundario;
     ctx.font = 'italic 16px sans-serif';
     ctx.fillText('Ninguém mencionado', x, y + 8);
     return;
@@ -261,12 +275,12 @@ async function desenharDestinatarios(ctx, destinatarios) {
     const nome = pessoa.nome || 'Membro';
 
     ctx.font = '17px sans-serif';
-    ctx.fillStyle = CORES.branco;
+    ctx.fillStyle = cores.branco;
     ctx.textBaseline = 'middle';
 
     textoAjustado(ctx, nome, x, linhaY + 15, 205, 17, 11);
 
-    await desenharAvatar(ctx, avatar, x + 218, linhaY, 27);
+    await desenharAvatar(ctx, avatar, x + 218, linhaY, 27, cores);
   }
 }
 
@@ -311,10 +325,10 @@ function quebrarTexto(ctx, texto, larguraMaxima) {
   return linhas;
 }
 
-function desenharMensagem(ctx, conteudo) {
+function desenharMensagem(ctx, conteudo, cores) {
   ctx.save();
 
-  ctx.fillStyle = CORES.branco;
+  ctx.fillStyle = cores.branco;
   ctx.font = '25px sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
@@ -340,17 +354,17 @@ function desenharMensagem(ctx, conteudo) {
   ctx.restore();
 }
 
-function desenharRodape(ctx, dataPublicacao = new Date()) {
+function desenharRodape(ctx, cores, dataPublicacao = new Date()) {
   ctx.save();
 
-  ctx.strokeStyle = 'rgba(190, 15, 55, 0.65)';
+  ctx.strokeStyle = cores.vermelho;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(125, 345);
   ctx.lineTo(1075, 345);
   ctx.stroke();
 
-  ctx.strokeStyle = '#E8C6D0';
+  ctx.strokeStyle = cores.prata;
   ctx.lineWidth = 3;
   arredondar(ctx, 160, 365, 48, 35, 13);
   ctx.stroke();
@@ -361,7 +375,7 @@ function desenharRodape(ctx, dataPublicacao = new Date()) {
   ctx.lineTo(184, 400);
   ctx.stroke();
 
-  ctx.fillStyle = '#E8C6D0';
+  ctx.fillStyle = cores.prata;
 
   for (let i = 0; i < 3; i++) {
     ctx.beginPath();
@@ -375,7 +389,7 @@ function desenharRodape(ctx, dataPublicacao = new Date()) {
     timeZone: 'America/Sao_Paulo'
   }).format(dataPublicacao);
 
-  ctx.fillStyle = CORES.secundario;
+  ctx.fillStyle = cores.secundario;
   ctx.font = '19px sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
@@ -392,20 +406,32 @@ export async function gerarImagemTellonym({
   destinatarios = [],
   numeroPublicacao = null
 }) {
-  const canvas = createCanvas(LARGURA, ALTURA);
-  const ctx = canvas.getContext('2d');
+  const largura = configuracao?.visual?.largura || LARGURA;
+  const altura = configuracao?.visual?.altura || ALTURA;
 
-  desenharFundo(ctx);
+  const canvas = createCanvas(largura, altura);
+  const ctx = canvas.getContext('2d');
+  const cores = obterCores(configuracao);
+
+  desenharFundo(ctx, cores, configuracao);
   desenharOrnamentosTellonym(ctx);
 
   const avatarAutor = anonimo
     ? null
     : await carregarImagem(autor?.avatar);
 
-  await desenharAutor(ctx, autor, anonimo, avatarAutor);
-  await desenharDestinatarios(ctx, destinatarios);
-  desenharMensagem(ctx, conteudo);
-  desenharRodape(ctx, new Date());
+  await desenharAutor(
+    ctx,
+    autor,
+    anonimo,
+    avatarAutor,
+    cores,
+    configuracao
+  );
+
+  await desenharDestinatarios(ctx, destinatarios, cores);
+  desenharMensagem(ctx, conteudo, cores);
+  desenharRodape(ctx, cores, new Date());
 
   return canvas.toBuffer('image/png');
 }
