@@ -257,6 +257,31 @@ async function atualizarPainel(interaction) {
   );
 }
 
+async function atualizarPainelPublico(guild) {
+  const c = await obterConfiguracaoCompletaTellonym(guild.id);
+
+  if (!c.canalPainelId || !c.painel.mensagemId) {
+    return false;
+  }
+
+  const canal = await guild.channels.fetch(c.canalPainelId)
+    .catch(() => null);
+
+  if (!canal || canal.type !== ChannelType.GuildText) {
+    return false;
+  }
+
+  const mensagem = await canal.messages.fetch(c.painel.mensagemId)
+    .catch(() => null);
+
+  if (!mensagem) {
+    return false;
+  }
+
+  await mensagem.edit(construirPainelTellonym(c));
+  return true;
+}
+
 export async function processarUploadBarrinhaTellonym(message) {
   if (!message.guild || message.author.bot) return false;
 
@@ -407,8 +432,12 @@ export async function processarAdministracaoTellonym(interaction) {
         }
       );
 
+      await atualizarPainelPublico(interaction.guild).catch(erro => {
+        console.error('Erro ao atualizar painel público do Tellonym:', erro);
+      });
+
       await interaction.reply({
-        content: '🩸 Os textos do Tellonym foram atualizados.',
+        content: '🩸 Os textos foram salvos e o painel público foi atualizado.',
         ephemeral: true
       });
 
@@ -453,7 +482,7 @@ export async function processarAdministracaoTellonym(interaction) {
       );
 
       await interaction.reply({
-        content: '🩸 Os textos e emojis dos dois botões foram salvos!',
+        content: '🩸 Os textos e emojis dos botões foram salvos para as próximas publicações.',
         ephemeral: true
       });
 
@@ -704,22 +733,4 @@ export async function processarAdministracaoTellonym(interaction) {
       if (faltando.length) {
         await interaction.reply({
           content: 'Antes de ativar, configure: ' + faltando.join(', ') + '.',
-          ephemeral: true
-        });
-        return true;
-      }
-    }
-
-    c.ativo = !c.ativo;
-
-    await atualizarConfiguracaoTellonym(
-      interaction.guild.id,
-      { ativo: c.ativo }
-    );
-
-    await atualizarPainel(interaction);
-    return true;
-  }
-
-  return true;
-}
+    
