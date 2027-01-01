@@ -33,14 +33,6 @@ async function criarEmbedAdministracao(guild) {
   const c = await obterConfiguracaoCompletaTellonym(guild.id);
   const divisoria = await obterDivisoriaTellonym(guild.id);
 
-  const canalPainel = c.canalPainelId
-    ? `<#${c.canalPainelId}>`
-    : 'Não configurado';
-
-  const canalPublicacoes = c.canalPublicacoesId
-    ? `<#${c.canalPublicacoesId}>`
-    : 'Não configurado';
-
   return new EmbedBuilder()
     .setColor(c.visual.corBorda || '#8F1838')
     .setTitle('🩸 DIABAS — ADMINISTRAÇÃO DO TELLONYM')
@@ -48,8 +40,8 @@ async function criarEmbedAdministracao(guild) {
       `**Sistema:** ${c.ativo ? '🟢 Ativado' : '🔴 Desativado'}\n` +
       `**Painel publicado:** ${c.painel.mensagemId ? '🟢 Sim' : '🔴 Não'}\n\n` +
       '**CANAIS**\n' +
-      `Painel de envio: ${canalPainel}\n` +
-      `Publicações: ${canalPublicacoes}\n\n` +
+      `Painel de envio: ${c.canalPainelId ? `<#${c.canalPainelId}>` : 'Não configurado'}\n` +
+      `Publicações: ${c.canalPublicacoesId ? `<#${c.canalPublicacoesId}>` : 'Não configurado'}\n\n` +
       '**ENVIO DE TELLONYM**\n' +
       `Anônimo: ${c.envio.permitirAnonimo ? '🟢' : '🔴'}\n` +
       `Identificado: ${c.envio.permitirIdentificacao ? '🟢' : '🔴'}\n` +
@@ -142,7 +134,7 @@ export async function criarPainelAdministracaoTellonym(guild) {
   };
 }
 
-function criarModalEdicao(configuracao) {
+function criarModalEdicao(c) {
   const modal = new ModalBuilder()
     .setCustomId('tellonym:admin:salvar_textos')
     .setTitle('Personalizar Tellonym');
@@ -151,35 +143,35 @@ function criarModalEdicao(configuracao) {
     {
       id: 'titulo',
       nome: 'Título do painel',
-      valor: configuracao.painel.titulo,
+      valor: c.painel.titulo,
       limite: 100,
       estilo: TextInputStyle.Short
     },
     {
       id: 'descricao',
       nome: 'Descrição do painel',
-      valor: configuracao.painel.descricao,
+      valor: c.painel.descricao,
       limite: 400,
       estilo: TextInputStyle.Paragraph
     },
     {
       id: 'botao',
       nome: 'Texto do botão de envio',
-      valor: configuracao.painel.textoBotao,
+      valor: c.painel.textoBotao,
       limite: 80,
       estilo: TextInputStyle.Short
     },
     {
       id: 'comentarios',
       nome: 'Texto do botão de comentários',
-      valor: configuracao.comentarios.textoBotao,
+      valor: c.comentarios.textoBotao,
       limite: 80,
       estilo: TextInputStyle.Short
     },
     {
       id: 'cor',
       nome: 'Cor principal em hexadecimal',
-      valor: configuracao.painel.cor,
+      valor: c.painel.cor,
       limite: 7,
       estilo: TextInputStyle.Short
     }
@@ -202,7 +194,7 @@ function criarModalEdicao(configuracao) {
   return modal;
 }
 
-function criarModalBotoesComentarios(configuracao) {
+function criarModalBotoesComentarios(c) {
   const modal = new ModalBuilder()
     .setCustomId('tellonym:admin:salvar_botoes_comentarios')
     .setTitle('Personalizar botões');
@@ -211,25 +203,25 @@ function criarModalBotoesComentarios(configuracao) {
     {
       id: 'texto_comentar',
       nome: 'Texto do botão Comentar',
-      valor: configuracao.comentarios.textoBotaoComentar,
+      valor: c.comentarios.textoBotaoComentar,
       limite: 80
     },
     {
       id: 'emoji_comentar',
       nome: 'Emoji do botão Comentar',
-      valor: configuracao.comentarios.emojiBotaoComentar,
+      valor: c.comentarios.emojiBotaoComentar,
       limite: 100
     },
     {
       id: 'texto_ver',
       nome: 'Texto do botão Ver comentários',
-      valor: configuracao.comentarios.textoBotaoVer,
+      valor: c.comentarios.textoBotaoVer,
       limite: 60
     },
     {
       id: 'emoji_ver',
       nome: 'Emoji do botão Ver comentários',
-      valor: configuracao.comentarios.emojiBotaoVer,
+      valor: c.comentarios.emojiBotaoVer,
       limite: 100
     }
   ];
@@ -289,9 +281,7 @@ export async function processarUploadBarrinhaTellonym(message) {
   const pendencia = uploadsPendentes.get(chave);
 
   if (!pendencia) return false;
-
   if (message.author.id !== config.ownerId) return false;
-
   if (message.channel.id !== pendencia.canalId) return false;
 
   uploadsPendentes.delete(chave);
@@ -353,7 +343,6 @@ export async function processarUploadBarrinhaTellonym(message) {
     await message.reply(
       '🩸 Barrinha ornamental salva com sucesso! Ela será enviada automaticamente depois das próximas publicações.'
     );
-
   } catch (erro) {
     console.error('Erro ao salvar barrinha do Tellonym:', erro);
 
@@ -534,16 +523,12 @@ export async function processarAdministracaoTellonym(interaction) {
   }
 
   if (id === 'tellonym:admin:editar') {
-    await interaction.showModal(
-      criarModalEdicao(c)
-    );
+    await interaction.showModal(criarModalEdicao(c));
     return true;
   }
 
   if (id === 'tellonym:admin:personalizar_botoes') {
-    await interaction.showModal(
-      criarModalBotoesComentarios(c)
-    );
+    await interaction.showModal(criarModalBotoesComentarios(c));
     return true;
   }
 
@@ -590,11 +575,15 @@ export async function processarAdministracaoTellonym(interaction) {
     const propriedade = propriedades[opcao];
     if (!propriedade) return true;
 
-    c.envio[propriedade] = !c.envio[propriedade];
+    const novoValor = !c.envio[propriedade];
 
     if (
-      !c.envio.permitirAnonimo &&
-      !c.envio.permitirIdentificacao
+      propriedade !== 'permitirSemDestinatario' &&
+      novoValor === false &&
+      (
+        (opcao === 'anonimo' && !c.envio.permitirIdentificacao) ||
+        (opcao === 'identificado' && !c.envio.permitirAnonimo)
+      )
     ) {
       await interaction.reply({
         content: 'Você precisa manter pelo menos uma modalidade de envio ativada.',
@@ -602,6 +591,8 @@ export async function processarAdministracaoTellonym(interaction) {
       });
       return true;
     }
+
+    c.envio[propriedade] = novoValor;
 
     await atualizarConfiguracaoTellonym(
       interaction.guild.id,
@@ -733,4 +724,7 @@ export async function processarAdministracaoTellonym(interaction) {
       if (faltando.length) {
         await interaction.reply({
           content: 'Antes de ativar, configure: ' + faltando.join(', ') + '.',
-    
+          ephemeral: true
+        });
+        return true;
+  
