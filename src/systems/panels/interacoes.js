@@ -191,3 +191,121 @@ export async function processarInteracaoPainel(
         return true;
       }
     }
+    if (interaction.isStringSelectMenu()) {
+      if (acao === 'selecionar_elemento') {
+        const configuracao = await obterRascunho(interaction);
+
+        await abrirAcoesElemento(
+          interaction,
+          configuracao,
+          interaction.values[0]
+        );
+
+        return true;
+      }
+
+      if (acao === 'escolher_acao') {
+        await abrirModalTextoAcao(
+          interaction,
+          interaction.values[0]
+        );
+
+        return true;
+      }
+
+      if (acao === 'escolher_formato') {
+        const formato = interaction.values[0];
+
+        if (!['embed', 'container'].includes(formato)) {
+          await responder(interaction, 'Formato inválido.');
+          return true;
+        }
+
+        const configuracao = await obterRascunho(interaction);
+
+        await salvarRascunhoPainel({
+          ...configuracao,
+          formato
+        });
+
+        await responder(
+          interaction,
+          `Formato alterado para ${formato === 'container' ? 'Container V2' : 'Embed tradicional'}.`
+        );
+
+        return true;
+      }
+    }
+
+    if (interaction.isModalSubmit()) {
+      if (acao === 'salvar_texto') {
+        await salvarTexto(interaction);
+        return true;
+      }
+
+      if (acao === 'salvar_imagem') {
+        await salvarImagem(interaction);
+        return true;
+      }
+
+      if (acao === 'salvar_botao') {
+        await salvarBotao(interaction);
+        return true;
+      }
+
+      if (acao === 'salvar_galeria') {
+        await salvarGaleria(interaction);
+        return true;
+      }
+
+      if (acao === 'salvar_aparencia') {
+        await salvarAparencia(interaction);
+        return true;
+      }
+
+      if (acao === 'salvar_autor') {
+        await salvarAutor(interaction);
+        return true;
+      }
+
+      if (acao === 'salvar_rodape') {
+        await salvarRodape(interaction);
+        return true;
+      }
+
+      if (acao === 'salvar_organizacao') {
+        await salvarOrganizacao(interaction);
+        return true;
+      }
+
+      if (acao.startsWith('salvar_acao:')) {
+        await salvarAcaoInterna(
+          interaction,
+          acao.slice('salvar_acao:'.length)
+        );
+
+        return true;
+      }
+
+      if (acao.startsWith('salvar_edicao:')) {
+        await salvarEdicaoElemento(
+          interaction,
+          acao.slice('salvar_edicao:'.length)
+        );
+
+        return true;
+      }
+    }
+
+    return false;
+  } catch (erro) {
+    console.error('[PAINEL] Erro ao processar interação:', erro);
+
+    await responder(
+      interaction,
+      erro.message || 'Não foi possível processar essa ação.'
+    );
+
+    return true;
+  }
+}
