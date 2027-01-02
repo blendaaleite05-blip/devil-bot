@@ -555,3 +555,72 @@ function identificarAcaoPublicacao(customId, namespace) {
 
   return null;
 }
+export async function processarInteracaoPublicacao(interaction) {
+  if (!interaction.guild || !interaction.customId) {
+    return false;
+  }
+
+  const namespace = obterNamespace(interaction);
+  const customId = interaction.customId;
+
+  const acao = identificarAcaoPublicacao(
+    customId,
+    namespace
+  );
+
+  if (!acao) return false;
+
+  if (interaction.user.id !== config.ownerId) {
+    await responder(
+      interaction,
+      'Somente a proprietária pode gerenciar a publicação dos painéis.'
+    );
+
+    return true;
+  }
+
+  try {
+    if (
+      interaction.isButton() &&
+      customId === `${prefixoEditor(namespace)}:publicar`
+    ) {
+      await abrirSelecaoPublicacao(interaction, namespace);
+      return true;
+    }
+
+    if (
+      interaction.isButton() &&
+      customId === `${prefixoEditor(namespace)}:carregar`
+    ) {
+      await abrirModalCarregar(interaction, namespace);
+      return true;
+    }
+
+    if (
+      interaction.isChannelSelectMenu() &&
+      acao === 'publicar'
+    ) {
+      await processarSelecaoCanal(interaction, namespace);
+      return true;
+    }
+
+    if (
+      interaction.isModalSubmit() &&
+      acao === 'modal_carregar'
+    ) {
+      await carregarMensagemExistente(interaction, namespace);
+      return true;
+    }
+
+    return false;
+  } catch (erro) {
+    console.error('[PAINEL PUBLICAÇÃO]', erro);
+
+    await responder(
+      interaction,
+      'Ocorreu um erro ao processar a publicação do painel.'
+    );
+
+    return true;
+  }
+}
