@@ -8,6 +8,17 @@ import {
 
 import { banco } from '../../database/conexao.js';
 
+async function registrarTentativaDeAviso(vip) {
+  await banco.query(
+    `UPDATE devil_vips
+     SET aviso_expiracao_em = NOW()
+     WHERE id = $1
+       AND status = 'ativo'
+       AND aviso_expiracao_em IS NULL`,
+    [vip.id]
+  );
+}
+
 async function enviarAvisoExpiracao(client, vip) {
   try {
     const usuario = await client.users.fetch(vip.usuario_id);
@@ -41,20 +52,24 @@ async function enviarAvisoExpiracao(client, vip) {
       components: [botoes]
     });
 
-    await banco.query(
-      `UPDATE devil_vips
-       SET aviso_expiracao_em = NOW()
-       WHERE id = $1
-         AND status = 'ativo'`,
-      [vip.id]
-    );
+    await registrarTentativaDeAviso(vip);
 
     return true;
+
   } catch (erro) {
     console.error(
-      `Não foi possível enviar o aviso do VIP ${vip.id}:`,
+      `[VIP] Não foi possível enviar o aviso para ${vip.usuario_id}:`,
       erro
     );
+
+    try {
+      await registrarTentativaDeAviso(vip);
+    } catch (erroBanco) {
+      console.error(
+        `[VIP] Não foi possível registrar a tentativa do VIP ${vip.id}:`,
+        erroBanco
+      );
+    }
 
     return false;
   }
@@ -65,7 +80,6 @@ async function expirarVIP(guild, vip) {
     vip.usuario_id
   ).catch(() => null);
 
-  // Remove o cargo VIP principal vinculado a este registro.
   if (membro && vip.cargo_vip_id) {
     const cargoVip = await guild.roles.fetch(
       vip.cargo_vip_id
@@ -81,7 +95,6 @@ async function expirarVIP(guild, vip) {
     }
   }
 
-  // Exclui a call particular do VIP.
   if (vip.canal_voz_id) {
     const canal = await guild.channels.fetch(
       vip.canal_voz_id
@@ -96,7 +109,6 @@ async function expirarVIP(guild, vip) {
     }
   }
 
-  // Exclui o cargo personalizado de amigos.
   if (vip.cargo_amigos_id) {
     const cargo = await guild.roles.fetch(
       vip.cargo_amigos_id
@@ -174,7 +186,7 @@ export async function verificarVIPs(client) {
 
     } catch (erro) {
       console.error(
-        `Erro ao expirar o VIP ${vip.id}:`,
+        `[VIP] Erro ao expirar o VIP ${vip.id}:`,
         erro
       );
     }
