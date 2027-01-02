@@ -109,11 +109,25 @@ export async function criarCargoAmigos(guild, membro) {
     reason: `Cargo personalizado do VIP ${membro.user.tag}`
   });
 
-  await atualizarRecursosVIP({
-    guildId: guild.id,
-    usuarioId: membro.id,
-    cargoAmigosId: cargo.id
-  });
+  try {
+    // O próprio VIP também recebe seu cargo personalizado.
+    await membro.roles.add(
+      cargo,
+      'Atribuição automática do próprio cargo de amigos VIP'
+    );
+
+    await atualizarRecursosVIP({
+      guildId: guild.id,
+      usuarioId: membro.id,
+      cargoAmigosId: cargo.id
+    });
+  } catch (erro) {
+    await cargo.delete(
+      'Falha ao configurar o cargo personalizado VIP'
+    ).catch(() => null);
+
+    throw erro;
+  }
 
   await registrarAlteracao(
     guild,
