@@ -1,311 +1,247 @@
-export async function processarInteracaoPainel(
-  interaction,
-  namespaceForcado = null
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  StringSelectMenuBuilder,
+  MessageFlags
+} from 'discord.js';
+
+import {
+  adicionarElementoPainel,
+  editarElementoPainel,
+  removerElementoPainel,
+  salvarRascunhoPainel,
+  reorganizarElementosPainel,
+  obterRascunhoPainel
+} from './index.js';
+
+import { renderizarPainel } from './renderizar.js';
+
+const ACOES_INTERNAS = [
+  'vip:gerenciar:cargo',
+  'vip:gerenciar:call',
+  'vip:gerenciar:emoji',
+  'vip:gerenciar:cor',
+  'vip:gerenciar:renomear:cargo',
+  'vip:gerenciar:renomear:call',
+  'vip:gerenciar:limite',
+  'vip:gerenciar:privar',
+  'vip:gerenciar:desprivar',
+  'vip:gerenciar:ocultar',
+  'vip:gerenciar:mostrar'
+];
+
+function obterNamespace(interaction) {
+  return interaction.customId?.startsWith('painel_editor_vip:')
+    ? 'vip'
+    : 'principal';
+}
+
+function prefixo(interaction) {
+  return obterNamespace(interaction) === 'vip'
+    ? 'painel_editor_vip'
+    : 'painel_editor';
+}
+
+function idEditor(interaction, sufixo) {
+  return `${prefixo(interaction)}:${sufixo}`;
+}
+
+async function obterRascunho(interaction) {
+  return obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id,
+    obterNamespace(interaction)
+  );
+}
+
+function campo(
+  id,
+  titulo,
+  valor = '',
+  estilo = TextInputStyle.Short,
+  limite = 1000,
+  obrigatorio = false
 ) {
-  const customId = interaction.customId || '';
+  const input = new TextInputBuilder()
+    .setCustomId(id)
+    .setLabel(titulo)
+    .setStyle(estilo)
+    .setMaxLength(limite)
+    .setRequired(obrigatorio);
 
-  const prefixoAtual = namespaceForcado === 'vip'
-    ? 'painel_editor_vip:'
-    : 'painel_editor:';
-
-  if (!customId.startsWith(prefixoAtual)) {
-    return false;
+  if (valor !== undefined && valor !== null && valor !== '') {
+    input.setValue(String(valor).slice(0, limite));
   }
 
-  const acao = customId.slice(prefixoAtual.length);
+  return new ActionRowBuilder().addComponents(input);
+}
+
+async function responder(interaction, mensagem) {
+  const resposta = {
+    content: mensagem,
+    flags: MessageFlags.Ephemeral
+  };
+
+  if (interaction.replied || interaction.deferred) {
+    return interaction.followUp(resposta);
+  }
+
+  return interaction.reply(resposta);
+}
+
+function obterTexto(interaction, id) {
+  return interaction.fields.getTextInputValue(id).trim();
+}
+
+function validarUrl(url) {
+  if (!url) return true;
 
   try {
-    if (interaction.isButton()) {
-      if (acao === 'adicionar_texto') {
-        await abrirModalAdicionarTexto(interaction);
-        return true;
-      }
-
-      if (acao === 'adicionar_imagem') {
-        await abrirModalAdicionarImagem(interaction);
-        return true;
-      }
-
-      if (acao === 'adicionar_galeria') {
-        await abrirModalAdicionarGaleria(interaction);
-        return true;
-      }
-
-      if (acao === 'adicionar_botao') {
-        await abrirModalAdicionarBotao(interaction);
-        return true;
-      }
-
-      if (acao === 'adicionar_acao') {
-        await abrirModalAdicionarAcao(interaction);
-        return true;
-      }
-
-      if (acao === 'adicionar_separador') {
-        const configuracao = await obterRascunho(interaction);
-
-        await adicionarElementoPainel(
-          configuracao,
-          'separador',
-          { tamanho: 'grande' }
-        );
-
-        await responder(interaction, 'Separador adicionado.');
-        return true;
-      }
-
-      if (acao === 'aparencia') {
-        await abrirModalAparencia(interaction);
-        return true;
-      }
-
-      if (acao === 'autor') {
-        await abrirModalAutor(interaction);
-        return true;
-      }
-
-      if (acao === 'rodape') {
-        await abrirModalRodape(interaction);
-        return true;
-      }
-
-      if (acao === 'organizacao') {
-        await abrirModalOrganizacao(interaction);
-        return true;
-      }
-
-      if (acao === 'formato') {
-        await abrirModalFormato(interaction);
-        return true;
-      }
-
-      if (acao === 'gerenciar') {
-        const configuracao = await obterRascunho(interaction);
-        await abrirGerenciador(interaction, configuracao);
-        return true;
-      }
-
-      if (acao === 'preview') {
-        const configuracao = await obterRascunho(interaction);
-        const resultado = renderizarPainel(configuracao);
-
-        await interaction.reply({
-          ...resultado,
-          flags: resultado.flags
-            ? resultado.flags | MessageFlags.Ephemeral
-            : MessageFlags.Ephemeral
-        });
-
-        return true;
-      }
-
-      if (acao === 'salvar') {
-        await obterRascunho(interaction);
-        await responder(interaction, 'Rascunho salvo com sucesso.');
-        return true;
-      }
-
-      if (acao.startsWith('editar:')) {
-        await processarModalEdicao(
-          interaction,
-          acao.slice('editar:'.length)
-        );
-        return true;
-      }
-
-      if (acao.startsWith('remover:')) {
-        const id = acao.slice('remover:'.length);
-        const configuracao = await obterRascunho(interaction);
-
-        await removerElementoPainel(configuracao, id);
-        await responder(interaction, 'Elemento removido.');
-        return true;
-      }
-
-      if (acao.startsWith('alternar:')) {
-        const id = acao.slice('alternar:'.length);
-        const configuracao = await obterRascunho(interaction);
-
-        const elemento = configuracao.elementos.find(
-          item => item.id === id
-        );
-
-        if (!elemento) {
-          await responder(interaction, 'Elemento não encontrado.');
-          return true;
-        }
-
-        await editarElementoPainel(configuracao, id, {
-          ativo: elemento.ativo === false
-        });
-
-        await responder(interaction, 'Estado do elemento atualizado.');
-        return true;
-      }
-
-      if (acao.startsWith('tamanho:')) {
-        const [, id, tamanho] = acao.split(':');
-
-        if (!['grande', 'pequeno'].includes(tamanho)) {
-          await responder(interaction, 'Tamanho inválido.');
-          return true;
-        }
-
-        const configuracao = await obterRascunho(interaction);
-
-        await editarElementoPainel(configuracao, id, { tamanho });
-        await responder(interaction, 'Separador atualizado.');
-        return true;
-      }
-
-      if (acao.startsWith('mover:')) {
-        const [, id, direcao] = acao.split(':');
-        const configuracao = await obterRascunho(interaction);
-
-        const elementos = [...configuracao.elementos];
-        const indice = elementos.findIndex(item => item.id === id);
-
-        if (indice === -1) {
-          await responder(interaction, 'Elemento não encontrado.');
-          return true;
-        }
-
-        const destino = direcao === 'cima'
-          ? indice - 1
-          : indice + 1;
-
-        if (destino < 0 || destino >= elementos.length) {
-          await responder(interaction, 'Não é possível mover nessa direção.');
-          return true;
-        }
-
-        [elementos[indice], elementos[destino]] =
-          [elementos[destino], elementos[indice]];
-
-        await reorganizarElementosPainel(
-          configuracao,
-          elementos.map(item => item.id)
-        );
-
-        await responder(interaction, 'Ordem dos elementos atualizada.');
-        return true;
-      }
-    }
-    if (interaction.isStringSelectMenu()) {
-      if (acao === 'selecionar_elemento') {
-        const configuracao = await obterRascunho(interaction);
-
-        await abrirAcoesElemento(
-          interaction,
-          configuracao,
-          interaction.values[0]
-        );
-
-        return true;
-      }
-
-      if (acao === 'escolher_acao') {
-        await abrirModalTextoAcao(
-          interaction,
-          interaction.values[0]
-        );
-
-        return true;
-      }
-
-      if (acao === 'escolher_formato') {
-        const formato = interaction.values[0];
-
-        if (!['embed', 'container'].includes(formato)) {
-          await responder(interaction, 'Formato inválido.');
-          return true;
-        }
-
-        const configuracao = await obterRascunho(interaction);
-
-        await salvarRascunhoPainel({
-          ...configuracao,
-          formato
-        });
-
-        await responder(
-          interaction,
-          `Formato alterado para ${formato === 'container' ? 'Container V2' : 'Embed tradicional'}.`
-        );
-
-        return true;
-      }
-    }
-
-    if (interaction.isModalSubmit()) {
-      if (acao === 'salvar_texto') {
-        await salvarTexto(interaction);
-        return true;
-      }
-
-      if (acao === 'salvar_imagem') {
-        await salvarImagem(interaction);
-        return true;
-      }
-
-      if (acao === 'salvar_botao') {
-        await salvarBotao(interaction);
-        return true;
-      }
-
-      if (acao === 'salvar_galeria') {
-        await salvarGaleria(interaction);
-        return true;
-      }
-
-      if (acao === 'salvar_aparencia') {
-        await salvarAparencia(interaction);
-        return true;
-      }
-
-      if (acao === 'salvar_autor') {
-        await salvarAutor(interaction);
-        return true;
-      }
-
-      if (acao === 'salvar_rodape') {
-        await salvarRodape(interaction);
-        return true;
-      }
-
-      if (acao === 'salvar_organizacao') {
-        await salvarOrganizacao(interaction);
-        return true;
-      }
-
-      if (acao.startsWith('salvar_acao:')) {
-        await salvarAcaoInterna(
-          interaction,
-          acao.slice('salvar_acao:'.length)
-        );
-
-        return true;
-      }
-
-      if (acao.startsWith('salvar_edicao:')) {
-        await salvarEdicaoElemento(
-          interaction,
-          acao.slice('salvar_edicao:'.length)
-        );
-
-        return true;
-      }
-    }
-
+    const endereco = new URL(url);
+    return ['http:', 'https:'].includes(endereco.protocol);
+  } catch {
     return false;
-  } catch (erro) {
-    console.error('[PAINEL] Erro ao processar interação:', erro);
+  }
+}
 
+function validarAcaoInterna(acao) {
+  return ACOES_INTERNAS.includes(acao);
+}
+
+function obterDescricaoElemento(elemento) {
+  if (elemento.tipo === 'texto') {
+    return elemento.conteudo || 'Texto sem conteúdo';
+  }
+
+  if (elemento.tipo === 'imagem') {
+    return elemento.url || 'Imagem sem endereço';
+  }
+
+  if (elemento.tipo === 'galeria') {
+    return `${elemento.imagens?.length || 0} imagens`;
+  }
+
+  if (
+    elemento.tipo === 'botao' ||
+    elemento.tipo === 'botao_acao'
+  ) {
+    return elemento.texto || 'Botão sem nome';
+  }
+
+  if (elemento.tipo === 'separador') {
+    return `Separador ${elemento.tamanho || 'grande'}`;
+  }
+
+  return elemento.tipo || 'Elemento';
+}
+
+async function abrirGerenciador(interaction, configuracao) {
+  const elementos = configuracao.elementos || [];
+
+  if (!elementos.length) {
     await responder(
       interaction,
-      erro.message || 'Não foi possível processar essa ação.'
+      'Seu painel ainda não possui elementos para administrar.'
     );
-
-    return true;
+    return;
   }
+
+  const opcoes = elementos.slice(0, 25).map((elemento, indice) => ({
+    label: `${indice + 1}. ${elemento.tipo}`.slice(0, 100),
+    description: obterDescricaoElemento(elemento).slice(0, 100),
+    value: elemento.id
+  }));
+
+  const seletor = new StringSelectMenuBuilder()
+    .setCustomId(idEditor(interaction, 'selecionar_elemento'))
+    .setPlaceholder('Selecione um elemento')
+    .setMinValues(1)
+    .setMaxValues(1)
+    .addOptions(opcoes);
+
+  await interaction.reply({
+    content:
+      `**Gerenciador de elementos**\n` +
+      `Total: ${elementos.length}\n\n` +
+      'Escolha o elemento que deseja administrar:',
+    components: [
+      new ActionRowBuilder().addComponents(seletor)
+    ],
+    flags: MessageFlags.Ephemeral
+  });
+}
+
+async function abrirAcoesElemento(interaction, configuracao, id) {
+  const indice = configuracao.elementos.findIndex(
+    elemento => elemento.id === id
+  );
+
+  if (indice === -1) {
+    await responder(interaction, 'Esse elemento não foi encontrado.');
+    return;
+  }
+
+  const elemento = configuracao.elementos[indice];
+
+  const botoes = [
+    new ButtonBuilder()
+      .setCustomId(idEditor(interaction, `editar:${id}`))
+      .setLabel('Editar')
+      .setStyle(ButtonStyle.Primary),
+
+    new ButtonBuilder()
+      .setCustomId(idEditor(interaction, `remover:${id}`))
+      .setLabel('Remover')
+      .setStyle(ButtonStyle.Danger),
+
+    new ButtonBuilder()
+      .setCustomId(idEditor(interaction, `alternar:${id}`))
+      .setLabel(elemento.ativo === false ? 'Ativar' : 'Desativar')
+      .setStyle(ButtonStyle.Secondary)
+  ];
+
+  if (elemento.tipo === 'separador') {
+    botoes.push(
+      new ButtonBuilder()
+        .setCustomId(idEditor(interaction, `tamanho:${id}:grande`))
+        .setLabel('Grande')
+        .setStyle(ButtonStyle.Secondary),
+
+      new ButtonBuilder()
+        .setCustomId(idEditor(interaction, `tamanho:${id}:pequeno`))
+        .setLabel('Pequeno')
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
+
+  const movimento = [
+    new ButtonBuilder()
+      .setCustomId(idEditor(interaction, `mover:${id}:cima`))
+      .setLabel('Mover para cima')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(indice === 0),
+
+    new ButtonBuilder()
+      .setCustomId(idEditor(interaction, `mover:${id}:baixo`))
+      .setLabel('Mover para baixo')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(indice === configuracao.elementos.length - 1)
+  ];
+
+  await interaction.reply({
+    content:
+      `**Elemento:** ${elemento.tipo}\n` +
+      `**Posição:** ${indice + 1} de ${configuracao.elementos.length}\n` +
+      `**Estado:** ${elemento.ativo === false ? 'Desativado' : 'Ativado'}\n\n` +
+      'Escolha uma ação:',
+    components: [
+      new ActionRowBuilder().addComponents(botoes),
+      new ActionRowBuilder().addComponents(movimento)
+    ],
+    flags: MessageFlags.Ephemeral
+  });
 }
