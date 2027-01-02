@@ -90,7 +90,17 @@ export function criarInterfacePainel(configuracao) {
       .setCustomId('painel_editor:adicionar_botao')
       .setLabel('Adicionar botão')
       .setStyle(ButtonStyle.Secondary)
-  );  const linha2 = new ActionRowBuilder().addComponents(
+  );
+
+  const linha2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('painel_editor:adicionar_acao')
+      .setLabel('Ação interna')
+      .setEmoji('⚙️')
+      .setStyle(ButtonStyle.Primary)
+  );
+
+  const linha3 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('painel_editor:aparencia')
       .setLabel('Aparência')
@@ -117,7 +127,7 @@ export function criarInterfacePainel(configuracao) {
       .setStyle(ButtonStyle.Secondary)
   );
 
-  const linha3 = new ActionRowBuilder().addComponents(
+  const linha4 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('painel_editor:gerenciar')
       .setLabel('Gerenciar elementos')
@@ -149,7 +159,8 @@ export function criarInterfacePainel(configuracao) {
     components: [
       linha1,
       linha2,
-      linha3
+      linha3,
+      linha4
     ]
   };
 }
