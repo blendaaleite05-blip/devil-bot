@@ -314,3 +314,114 @@ async function processarCodigo(interaction) {
     }).catch(() => {});
   }
 }
+export async function executar(interaction) {
+  try {
+    const customId = interaction.customId || '';
+
+    // PUBLICAÇÃO E CARREGAMENTO DOS PAINÉIS
+    if (
+      customId === 'painel_editor:publicar' ||
+      customId === 'painel_editor:carregar' ||
+      customId === 'painel_editor_vip:publicar' ||
+      customId === 'painel_editor_vip:carregar' ||
+      customId.startsWith('painel_publicacao:') ||
+      customId.startsWith('painel_publicacao_vip:')
+    ) {
+      await processarInteracaoPublicacao(interaction);
+      return;
+    }
+
+    // EDITOR UNIVERSAL NORMAL
+    if (customId.startsWith('painel_editor:')) {
+      await processarInteracaoPainel(interaction);
+      return;
+    }
+
+    // EDITOR UNIVERSAL VIP
+    if (customId.startsWith('painel_editor_vip:')) {
+      await processarInteracaoPainel(interaction, 'vip');
+      return;
+    }
+
+    // AÇÕES INTERNAS DOS PAINÉIS
+    if (customId.startsWith('painel_acao:')) {
+      await processarAcaoInternaVIP(
+        interaction,
+        customId.slice('painel_acao:'.length)
+      );
+      return;
+    }
+
+    // VIP
+    if (customId.startsWith('vip:')) {
+      if (await processarBotoesVIP(interaction)) return;
+      if (await processarGerenciamentoVIP(interaction)) return;
+    }
+
+    // TELLONYM
+    if (customId.startsWith('tellonym:')) {
+      if (await processarAdministracaoTellonym(interaction)) return;
+      if (await processarInteracaoTellonym(interaction)) return;
+    }
+
+    // EDITOR DE VERIFICAÇÃO
+    if (customId.startsWith('verificacao_editor:')) {
+      if (await processarInteracaoEditor(interaction)) return;
+      if (await processarBotoesEditor(interaction)) return;
+      if (await processarRecursosEditor(interaction)) return;
+      if (await processarFormatoEditor(interaction)) return;
+      if (await processarPublicacaoEditor(interaction)) return;
+      if (await processarEdicaoEditor(interaction)) return;
+    }
+
+    // VERIFICAÇÃO POR INDICAÇÃO
+    if (
+      customId === 'verificacao:iniciar_indicacao' &&
+      interaction.isButton()
+    ) {
+      await iniciarIndicacao(interaction);
+      return;
+    }
+
+    if (
+      customId === 'verificacao:selecionar_indicador' &&
+      interaction.isUserSelectMenu()
+    ) {
+      await selecionarIndicador(interaction);
+      return;
+    }
+
+    // VERIFICAÇÃO POR CÓDIGO
+    if (
+      customId === 'verificacao:iniciar_codigo' &&
+      interaction.isButton()
+    ) {
+      await iniciarCodigo(interaction);
+      return;
+    }
+
+    if (
+      customId === 'verificacao:processar_codigo' &&
+      interaction.isModalSubmit()
+    ) {
+      await processarCodigo(interaction);
+      return;
+    }
+
+    // APROVAR OU RECUSAR SOLICITAÇÕES
+    if (customId.startsWith('verificacao:')) {
+      if (await processarResposta(interaction)) return;
+    }
+
+  } catch (erro) {
+    console.error(
+      'Erro ao processar interação:',
+      erro
+    );
+
+    await responderErro(
+      interaction,
+      'Ocorreu um erro ao processar essa interação. Tente novamente.'
+    );
+  }
+}
