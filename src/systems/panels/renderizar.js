@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -67,9 +66,7 @@ function criarBotao(elemento) {
     if (elemento.emoji) {
       try {
         botao.setEmoji(elemento.emoji);
-      } catch {
-        // Emoji inválido não impede a publicação.
-      }
+      } catch {}
     }
 
     return botao;
@@ -86,9 +83,7 @@ function criarBotao(elemento) {
     if (elemento.emoji) {
       try {
         botao.setEmoji(elemento.emoji);
-      } catch {
-        // Emoji inválido não impede a publicação.
-      }
+      } catch {}
     }
 
     return botao;
@@ -121,7 +116,9 @@ function criarLinhasBotoes(elementos) {
 }
 
 function criarGaleria(urls) {
-  const validas = [...new Set(urls.filter(urlValida))].slice(0, 10);
+  const validas = [...new Set(
+    (urls || []).filter(urlValida)
+  )].slice(0, 10);
 
   if (!validas.length) return null;
 
@@ -146,16 +143,12 @@ function adicionarSeparadorAutomatico(container, configuracao) {
   const organizacao = configuracao.organizacao || {};
 
   if (organizacao.separadorGrande) {
-    container.addSeparatorComponents(
-      criarSeparador('grande')
-    );
+    container.addSeparatorComponents(criarSeparador('grande'));
     return;
   }
 
   if (organizacao.separadorPequeno) {
-    container.addSeparatorComponents(
-      criarSeparador('pequeno')
-    );
+    container.addSeparatorComponents(criarSeparador('pequeno'));
   }
 }
 
@@ -167,269 +160,4 @@ function adicionarTexto(container, conteudo) {
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(texto)
   );
-}
-
-function criarContainer(configuracao) {
-  const aparencia = configuracao.aparencia;
-  const elementos = elementosAtivos(configuracao);
-
-  const container = new ContainerBuilder()
-    .setAccentColor(obterCor(aparencia.cor));
-
-  let possuiConteudo = false;
-
-  function prepararBloco() {
-    if (possuiConteudo) {
-      adicionarSeparadorAutomatico(container, configuracao);
-    }
-
-    possuiConteudo = true;
-  }
-
-  if (aparencia.autor?.ativo && aparencia.autor.nome) {
-    prepararBloco();
-
-    adicionarTexto(
-      container,
-      `-# ${textoSeguro(aparencia.autor.nome)}`
-    );
-  }
-
-  if (aparencia.titulo) {
-    prepararBloco();
-
-    adicionarTexto(
-      container,
-      `# ${textoSeguro(aparencia.titulo)}`
-    );
-  }
-
-  if (aparencia.descricao) {
-    prepararBloco();
-
-    adicionarTexto(
-      container,
-      textoSeguro(aparencia.descricao)
-    );
-  }
-
-  if (urlValida(aparencia.thumbnail)) {
-    prepararBloco();
-
-    const galeria = criarGaleria([aparencia.thumbnail]);
-
-    if (galeria) {
-      container.addMediaGalleryComponents(galeria);
-    }
-  }
-
-  if (urlValida(aparencia.banner)) {
-    prepararBloco();
-
-    const galeria = criarGaleria([aparencia.banner]);
-
-    if (galeria) {
-      container.addMediaGalleryComponents(galeria);
-    }
-  }
-
-  for (const elemento of elementos) {
-    if (elemento.tipo === 'texto' && elemento.conteudo) {
-      prepararBloco();
-      adicionarTexto(container, elemento.conteudo);
-      continue;
-    }
-
-    if (elemento.tipo === 'imagem' && urlValida(elemento.url)) {
-      prepararBloco();
-
-      const galeria = criarGaleria([elemento.url]);
-
-      if (galeria) {
-        container.addMediaGalleryComponents(galeria);
-      }
-
-      continue;
-    }
-
-    if (elemento.tipo === 'galeria') {
-      const galeria = criarGaleria(elemento.imagens || []);
-
-      if (galeria) {
-        prepararBloco();
-        container.addMediaGalleryComponents(galeria);
-      }
-
-      continue;
-    }
-
-    if (elemento.tipo === 'separador') {
-      container.addSeparatorComponents(
-        criarSeparador(elemento.tamanho)
-      );
-
-      possuiConteudo = true;
-    }
-  }
-
-  const linhas = criarLinhasBotoes(elementos);
-
-  for (const linha of linhas) {
-    prepararBloco();
-    container.addActionRowComponents(linha);
-  }
-
-  if (aparencia.rodape?.ativo && aparencia.rodape.texto) {
-    prepararBloco();
-
-    adicionarTexto(
-      container,
-      `-# ${textoSeguro(aparencia.rodape.texto)}`
-    );
-  }
-
-  return container;
-}
-
-function criarEmbed(configuracao) {
-  const aparencia = configuracao.aparencia;
-  const elementos = elementosAtivos(configuracao);
-
-  const embed = new EmbedBuilder()
-    .setColor(obterCor(aparencia.cor));
-
-  if (aparencia.titulo) {
-    embed.setTitle(
-      textoSeguro(aparencia.titulo).slice(0, 256)
-    );
-  }
-
-  if (aparencia.autor?.ativo && aparencia.autor.nome) {
-    const autor = {
-      name: textoSeguro(aparencia.autor.nome).slice(0, 256)
-    };
-
-    if (urlValida(aparencia.autor.icone)) {
-      autor.iconURL = aparencia.autor.icone;
-    }
-
-    embed.setAuthor(autor);
-  }
-
-  const partes = [];
-
-  if (aparencia.descricao) {
-    partes.push(textoSeguro(aparencia.descricao));
-  }
-
-  for (const elemento of elementos) {
-    if (elemento.tipo === 'texto' && elemento.conteudo) {
-      partes.push(textoSeguro(elemento.conteudo));
-    }
-
-    if (elemento.tipo === 'separador') {
-      partes.push(
-        elemento.tamanho === 'pequeno'
-          ? '· · ·'
-          : '━━━━━━━━━━━━━━━━━━━━'
-      );
-    }
-
-    if (elemento.tipo === 'imagem' && urlValida(elemento.url)) {
-      partes.push(elemento.url);
-    }
-
-    if (elemento.tipo === 'galeria' && Array.isArray(elemento.imagens)) {
-      for (const url of elemento.imagens) {
-        if (urlValida(url)) {
-          partes.push(url);
-        }
-      }
-    }
-  }
-
-  let descricao = partes.join('\n\n');
-
-  if (aparencia.banner && urlValida(aparencia.banner)) {
-    descricao = descricao
-      ? `${descricao}\n\n${aparencia.banner}`
-      : aparencia.banner;
-  }
-
-  if (descricao) {
-    embed.setDescription(descricao.slice(0, 4096));
-  }
-
-  if (urlValida(aparencia.thumbnail)) {
-    embed.setThumbnail(aparencia.thumbnail);
-  }
-
-  if (urlValida(aparencia.banner)) {
-    embed.setImage(aparencia.banner);
-  } else {
-    const primeiraImagem = elementos.find(
-      elemento =>
-        elemento.tipo === 'imagem' &&
-        urlValida(elemento.url)
-    );
-
-    if (primeiraImagem) {
-      embed.setImage(primeiraImagem.url);
-    } else {
-      const primeiraGaleria = elementos.find(
-        elemento =>
-          elemento.tipo === 'galeria' &&
-          Array.isArray(elemento.imagens) &&
-          elemento.imagens.some(urlValida)
-      );
-
-      const imagem = primeiraGaleria?.imagens.find(urlValida);
-
-      if (imagem) embed.setImage(imagem);
-    }
-  }
-
-  if (aparencia.rodape?.ativo && aparencia.rodape.texto) {
-    const rodape = {
-      text: textoSeguro(aparencia.rodape.texto).slice(0, 2048)
-    };
-
-    if (urlValida(aparencia.rodape.icone)) {
-      rodape.iconURL = aparencia.rodape.icone;
-    }
-
-    embed.setFooter(rodape);
-  }
-
-  return embed;
-}
-
-export function renderizarPainel(configuracao) {
-  if (!configuracao || !configuracao.aparencia) {
-    throw new Error('Configuração do painel inválida.');
-  }
-
-  if (!Array.isArray(configuracao.elementos)) {
-    configuracao.elementos = [];
-  }
-
-  if (configuracao.formato === 'embed') {
-    const componentes = criarLinhasBotoes(
-      elementosAtivos(configuracao)
-    );
-
-    return {
-      embeds: [criarEmbed(configuracao)],
-      components: componentes
-    };
-  }
-
-  if (configuracao.formato === 'container') {
-    return {
-      components: [criarContainer(configuracao)],
-      flags: MessageFlags.IsComponentsV2
-    };
-  }
-
-  throw new Error('Formato de painel não reconhecido.');
 }
