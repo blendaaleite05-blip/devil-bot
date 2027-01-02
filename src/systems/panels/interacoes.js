@@ -296,3 +296,241 @@ async function abrirModalTextoAcao(interaction, acao) {
 
   await interaction.showModal(modal);
 }
+async function salvarAcaoInterna(interaction, acao) {
+  if (!validarAcaoInterna(acao)) {
+    await responder(interaction, 'Essa ação não é permitida.');
+    return;
+  }
+
+  const texto = obterTexto(interaction, 'texto');
+  const emoji = obterTexto(interaction, 'emoji');
+
+  if (!texto) {
+    await responder(interaction, 'Informe o texto do botão.');
+    return;
+  }
+
+  const configuracao = await obterRascunho(interaction);
+
+  const dados = { texto, acao };
+
+  if (emoji) dados.emoji = emoji;
+
+  await adicionarElementoPainel(configuracao, 'botao_acao', dados);
+
+  await responder(interaction, 'Botão de ação interna adicionado ao painel.');
+}
+
+async function abrirModalAdicionarTexto(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, 'salvar_texto'))
+    .setTitle('Adicionar texto');
+
+  modal.addComponents(
+    campo('conteudo', 'Conteúdo do texto', '', TextInputStyle.Paragraph, 4000, true)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAdicionarImagem(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, 'salvar_imagem'))
+    .setTitle('Adicionar imagem');
+
+  modal.addComponents(
+    campo('url', 'Endereço da imagem', '', TextInputStyle.Short, 1000, true)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAdicionarBotao(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, 'salvar_botao'))
+    .setTitle('Adicionar botão com link');
+
+  modal.addComponents(
+    campo('texto', 'Texto do botão', '', TextInputStyle.Short, 80, true),
+    campo('url', 'Link do botão', '', TextInputStyle.Short, 1000, true),
+    campo('emoji', 'Emoji (opcional)', '', TextInputStyle.Short, 100, false)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAdicionarGaleria(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, 'salvar_galeria'))
+    .setTitle('Adicionar galeria');
+
+  modal.addComponents(
+    campo(
+      'urls',
+      'Links das imagens separados por linha',
+      '',
+      TextInputStyle.Paragraph,
+      4000,
+      true
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAparencia(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, 'salvar_aparencia'))
+    .setTitle('Aparência do painel');
+
+  modal.addComponents(
+    campo('cor', 'Cor hexadecimal', '', TextInputStyle.Short, 7, false),
+    campo('titulo', 'Título do painel', '', TextInputStyle.Short, 256, false),
+    campo('descricao', 'Descrição', '', TextInputStyle.Paragraph, 4000, false),
+    campo('banner', 'URL do banner', '', TextInputStyle.Short, 1000, false),
+    campo('miniatura', 'URL da miniatura', '', TextInputStyle.Short, 1000, false)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAutor(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, 'salvar_autor'))
+    .setTitle('Configurar autor');
+
+  modal.addComponents(
+    campo('nome', 'Nome do autor', '', TextInputStyle.Short, 256, false),
+    campo('icone', 'URL do ícone', '', TextInputStyle.Short, 1000, false)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalRodape(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, 'salvar_rodape'))
+    .setTitle('Configurar rodapé');
+
+  modal.addComponents(
+    campo('texto', 'Texto do rodapé', '', TextInputStyle.Short, 2048, false),
+    campo('icone', 'URL do ícone', '', TextInputStyle.Short, 1000, false)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalOrganizacao(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, 'salvar_organizacao'))
+    .setTitle('Organização do painel');
+
+  modal.addComponents(
+    campo(
+      'separador',
+      'Separador: grande, pequeno ou nenhum',
+      'grande',
+      TextInputStyle.Short,
+      20,
+      true
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalFormato(interaction) {
+  const seletor = new StringSelectMenuBuilder()
+    .setCustomId(idEditor(interaction, 'escolher_formato'))
+    .setPlaceholder('Escolha o formato')
+    .addOptions([
+      {
+        label: 'Container V2',
+        value: 'container',
+        description: 'Painel moderno com blocos e componentes.'
+      },
+      {
+        label: 'Embed tradicional',
+        value: 'embed',
+        description: 'Painel no formato clássico do Discord.'
+      }
+    ]);
+
+  await interaction.reply({
+    content: 'Escolha o formato do painel:',
+    components: [
+      new ActionRowBuilder().addComponents(seletor)
+    ],
+    flags: MessageFlags.Ephemeral
+  });
+}
+
+async function salvarTexto(interaction) {
+  const conteudo = obterTexto(interaction, 'conteudo');
+
+  if (!conteudo) {
+    await responder(interaction, 'O texto não pode ficar vazio.');
+    return;
+  }
+
+  const configuracao = await obterRascunho(interaction);
+
+  await adicionarElementoPainel(configuracao, 'texto', { conteudo });
+
+  await responder(interaction, 'Texto adicionado ao painel.');
+}
+
+async function salvarImagem(interaction) {
+  const url = obterTexto(interaction, 'url');
+
+  if (!validarUrl(url) || !url) {
+    await responder(interaction, 'Informe uma URL válida para a imagem.');
+    return;
+  }
+
+  const configuracao = await obterRascunho(interaction);
+
+  await adicionarElementoPainel(configuracao, 'imagem', { url });
+
+  await responder(interaction, 'Imagem adicionada ao painel.');
+}
+
+async function salvarBotao(interaction) {
+  const texto = obterTexto(interaction, 'texto');
+  const url = obterTexto(interaction, 'url');
+  const emoji = obterTexto(interaction, 'emoji');
+
+  if (!texto || !validarUrl(url) || !url) {
+    await responder(interaction, 'Informe um texto e uma URL válida para o botão.');
+    return;
+  }
+
+  const configuracao = await obterRascunho(interaction);
+  const dados = { texto, url };
+
+  if (emoji) dados.emoji = emoji;
+
+  await adicionarElementoPainel(configuracao, 'botao', dados);
+
+  await responder(interaction, 'Botão com link adicionado.');
+}
+
+async function salvarGaleria(interaction) {
+  const urls = obterTexto(interaction, 'urls')
+    .split(/\r?\n/)
+    .map(url => url.trim())
+    .filter(Boolean);
+
+  if (!urls.length || urls.length > 10 || urls.some(url => !validarUrl(url))) {
+    await responder(interaction, 'Informe de 1 a 10 URLs válidas, uma por linha.');
+    return;
+  }
+
+  const configuracao = await obterRascunho(interaction);
+
+  await adicionarElementoPainel(configuracao, 'galeria', {
+    imagens: urls
+  });
+
+  await responder(interaction, 'Galeria adicionada ao painel.');
+}
