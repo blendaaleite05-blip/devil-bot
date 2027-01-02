@@ -1,9 +1,12 @@
+
 import {
   Client,
   GatewayIntentBits,
   Events,
   Partials
 } from 'discord.js';
+
+import { createServer } from 'node:http';
 
 import { config } from './config/ambiente.js';
 
@@ -53,6 +56,45 @@ const client = new Client({
   ]
 });
 
+// Servidor HTTP para o Render e o UptimeRobot.
+const servidorHTTP = createServer((req, res) => {
+  const caminho = new URL(
+    req.url,
+    `http://${req.headers.host || 'localhost'}`
+  ).pathname;
+
+  if (caminho === '/' || caminho === '/health') {
+    const online = client.isReady();
+
+    res.writeHead(online ? 200 : 503, {
+      'Content-Type': 'application/json; charset=utf-8'
+    });
+
+    res.end(JSON.stringify({
+      servico: 'DEVIL BOT',
+      servidor: 'DIABAS',
+      status: online ? 'online' : 'inicializando',
+      discord: online
+    }));
+
+    return;
+  }
+
+  res.writeHead(404, {
+    'Content-Type': 'application/json; charset=utf-8'
+  });
+
+  res.end(JSON.stringify({
+    erro: 'Rota não encontrada'
+  }));
+});
+
+const PORT = Number(process.env.PORT) || 3000;
+
+servidorHTTP.listen(PORT, '0.0.0.0', () => {
+  console.log(`Servidor HTTP ativo na porta ${PORT}`);
+});
+
 let rotinaExpiracaoAtiva = false;
 let rotinaVIPAtiva = false;
 
@@ -69,10 +111,7 @@ async function executarExpiracao() {
       );
     }
   } catch (erro) {
-    console.error(
-      'Erro na rotina de expiração:',
-      erro
-    );
+    console.error('Erro na rotina de expiração:', erro);
   }
 }
 
@@ -85,9 +124,7 @@ function iniciarRotinaExpiracao() {
 
   executarExpiracao();
 
-  setInterval(() => {
-    executarExpiracao();
-  }, 60_000);
+  setInterval(executarExpiracao, 60_000);
 }
 
 async function executarRotinaVIP() {
@@ -113,9 +150,7 @@ function iniciarRotinaVIP() {
 
   executarRotinaVIP();
 
-  setInterval(() => {
-    executarRotinaVIP();
-  }, 60_000);
+  setInterval(executarRotinaVIP, 60_000);
 }
 
 async function iniciarBot() {
@@ -140,6 +175,8 @@ async function iniciarBot() {
     );
 
     await banco.end().catch(() => {});
+    servidorHTTP.close();
+
     process.exit(1);
   }
 }
@@ -157,6 +194,18 @@ client.once(Events.ClientReady, (bot) => {
 
 process.on('unhandledRejection', (erro) => {
   console.error('Erro não tratado:', erro);
+});
+
+process.on('SIGTERM', async () => {
+  console.log('Encerrando DEVIL BOT...');
+
+  client.destroy();
+
+  await banco.end().catch(() => {});
+
+  servidorHTTP.close(() => {
+    process.exit(0);
+  });
 });
 
 iniciarBot();
