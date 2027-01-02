@@ -161,3 +161,230 @@ function adicionarTexto(container, conteudo) {
     new TextDisplayBuilder().setContent(texto)
   );
 }
+function criarContainer(configuracao) {
+  const aparencia = configuracao.aparencia;
+  const elementos = elementosAtivos(configuracao);
+
+  const container = new ContainerBuilder()
+    .setAccentColor(obterCor(aparencia.cor));
+
+  let possuiConteudo = false;
+
+  function prepararBloco() {
+    if (possuiConteudo) {
+      adicionarSeparadorAutomatico(container, configuracao);
+    }
+
+    possuiConteudo = true;
+  }
+
+  if (aparencia.autor?.ativo && aparencia.autor.nome) {
+    prepararBloco();
+    adicionarTexto(container, `-# ${textoSeguro(aparencia.autor.nome)}`);
+  }
+
+  if (aparencia.titulo) {
+    prepararBloco();
+    adicionarTexto(container, `# ${textoSeguro(aparencia.titulo)}`);
+  }
+
+  if (aparencia.descricao) {
+    prepararBloco();
+    adicionarTexto(container, textoSeguro(aparencia.descricao));
+  }
+
+  if (urlValida(aparencia.thumbnail)) {
+    prepararBloco();
+
+    const galeria = criarGaleria([aparencia.thumbnail]);
+
+    if (galeria) {
+      container.addMediaGalleryComponents(galeria);
+    }
+  }
+
+  if (urlValida(aparencia.banner)) {
+    prepararBloco();
+
+    const galeria = criarGaleria([aparencia.banner]);
+
+    if (galeria) {
+      container.addMediaGalleryComponents(galeria);
+    }
+  }
+
+  for (const elemento of elementos) {
+    if (elemento.tipo === 'texto' && elemento.conteudo) {
+      prepararBloco();
+      adicionarTexto(container, elemento.conteudo);
+      continue;
+    }
+
+    if (elemento.tipo === 'imagem' && urlValida(elemento.url)) {
+      prepararBloco();
+
+      const galeria = criarGaleria([elemento.url]);
+
+      if (galeria) {
+        container.addMediaGalleryComponents(galeria);
+      }
+
+      continue;
+    }
+
+    if (elemento.tipo === 'galeria') {
+      const galeria = criarGaleria(elemento.imagens || []);
+
+      if (galeria) {
+        prepararBloco();
+        container.addMediaGalleryComponents(galeria);
+      }
+
+      continue;
+    }
+
+    if (elemento.tipo === 'separador') {
+      container.addSeparatorComponents(
+        criarSeparador(elemento.tamanho)
+      );
+
+      possuiConteudo = true;
+    }
+  }
+
+  for (const linha of criarLinhasBotoes(elementos)) {
+    prepararBloco();
+    container.addActionRowComponents(linha);
+  }
+
+  if (aparencia.rodape?.ativo && aparencia.rodape.texto) {
+    prepararBloco();
+
+    adicionarTexto(
+      container,
+      `-# ${textoSeguro(aparencia.rodape.texto)}`
+    );
+  }
+
+  return container;
+}
+
+function criarEmbed(configuracao) {
+  const aparencia = configuracao.aparencia;
+  const elementos = elementosAtivos(configuracao);
+
+  const embed = new EmbedBuilder()
+    .setColor(obterCor(aparencia.cor));
+
+  if (aparencia.titulo) {
+    embed.setTitle(textoSeguro(aparencia.titulo).slice(0, 256));
+  }
+
+  if (aparencia.autor?.ativo && aparencia.autor.nome) {
+    const autor = {
+      name: textoSeguro(aparencia.autor.nome).slice(0, 256)
+    };
+
+    if (urlValida(aparencia.autor.icone)) {
+      autor.iconURL = aparencia.autor.icone;
+    }
+
+    embed.setAuthor(autor);
+  }
+
+  const partes = [];
+  const imagens = [];
+
+  if (aparencia.descricao) {
+    partes.push(textoSeguro(aparencia.descricao));
+  }
+
+  for (const elemento of elementos) {
+    if (elemento.tipo === 'texto' && elemento.conteudo) {
+      partes.push(textoSeguro(elemento.conteudo));
+    }
+
+    if (elemento.tipo === 'separador') {
+      partes.push(
+        elemento.tamanho === 'pequeno'
+          ? '· · ·'
+          : '━━━━━━━━━━━━━━━━━━━━'
+      );
+    }
+
+    if (elemento.tipo === 'imagem' && urlValida(elemento.url)) {
+      imagens.push(elemento.url);
+    }
+
+    if (
+      elemento.tipo === 'galeria' &&
+      Array.isArray(elemento.imagens)
+    ) {
+      imagens.push(...elemento.imagens.filter(urlValida));
+    }
+  }
+
+  let descricao = partes.join('\n\n');
+
+  if (aparencia.banner && urlValida(aparencia.banner)) {
+    descricao = descricao
+      ? `${descricao}\n\n${aparencia.banner}`
+      : aparencia.banner;
+  }
+
+  if (descricao) {
+    embed.setDescription(descricao.slice(0, 4096));
+  }
+
+  if (urlValida(aparencia.thumbnail)) {
+    embed.setThumbnail(aparencia.thumbnail);
+  }
+
+  if (urlValida(aparencia.banner)) {
+    embed.setImage(aparencia.banner);
+  } else if (imagens.length) {
+    embed.setImage(imagens[0]);
+  }
+
+  if (aparencia.rodape?.ativo && aparencia.rodape.texto) {
+    const rodape = {
+      text: textoSeguro(aparencia.rodape.texto).slice(0, 2048)
+    };
+
+    if (urlValida(aparencia.rodape.icone)) {
+      rodape.iconURL = aparencia.rodape.icone;
+    }
+
+    embed.setFooter(rodape);
+  }
+
+  return embed;
+}
+
+export function renderizarPainel(configuracao) {
+  if (!configuracao || !configuracao.aparencia) {
+    throw new Error('Configuração do painel inválida.');
+  }
+
+  if (!Array.isArray(configuracao.elementos)) {
+    configuracao.elementos = [];
+  }
+
+  if (configuracao.formato === 'embed') {
+    return {
+      embeds: [criarEmbed(configuracao)],
+      components: criarLinhasBotoes(
+        elementosAtivos(configuracao)
+      )
+    };
+  }
+
+  if (configuracao.formato === 'container') {
+    return {
+      components: [criarContainer(configuracao)],
+      flags: MessageFlags.IsComponentsV2
+    };
+  }
+
+  throw new Error('Formato de painel não reconhecido.');
+}
