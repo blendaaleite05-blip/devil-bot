@@ -91,9 +91,31 @@ export async function publicarTellonym({
   let mensagemPublicacao = null;
 
   try {
-    const arquivo = new AttachmentBuilder(imagem, {
-      name: `tellonym-${publicacao.id}.png`
-    });
+    const arquivos = [
+      new AttachmentBuilder(imagem, {
+        name: `tellonym-${publicacao.id}.png`
+      })
+    ];
+
+    // A barrinha fica na mesma mensagem da publicação.
+    if (configuracao.divisoria?.ativada) {
+      try {
+        const divisoria = await obterDivisoriaTellonym(guild.id);
+
+        if (divisoria?.imagem) {
+          arquivos.push(
+            new AttachmentBuilder(divisoria.imagem, {
+              name: divisoria.nome_arquivo || 'tellonym-barrinha.png'
+            })
+          );
+        }
+      } catch (erro) {
+        console.error(
+          'Não foi possível carregar a barrinha ornamental:',
+          erro
+        );
+      }
+    }
 
     const botoes = construirBotoesPublicacao({
       publicacaoId: publicacao.id,
@@ -102,7 +124,7 @@ export async function publicarTellonym({
     });
 
     mensagemPublicacao = await canal.send({
-      files: [arquivo],
+      files: arquivos,
       components: botoes,
       allowedMentions: {
         parse: []
@@ -128,33 +150,6 @@ export async function publicarTellonym({
     ).catch(() => {});
 
     throw erro;
-  }
-
-  if (configuracao.divisoria?.ativada) {
-    try {
-      const divisoria = await obterDivisoriaTellonym(guild.id);
-
-      if (divisoria?.imagem) {
-        const arquivoDivisoria = new AttachmentBuilder(
-          divisoria.imagem,
-          {
-            name: divisoria.nome_arquivo || 'tellonym-barrinha.png'
-          }
-        );
-
-        await canal.send({
-          files: [arquivoDivisoria],
-          allowedMentions: {
-            parse: []
-          }
-        });
-      }
-    } catch (erro) {
-      console.error(
-        'A publicação foi enviada, mas houve um erro ao enviar a barrinha ornamental:',
-        erro
-      );
-    }
   }
 
   return {
