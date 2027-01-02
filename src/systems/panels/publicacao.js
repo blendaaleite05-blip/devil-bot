@@ -258,3 +258,258 @@ function extrairComponentes(componentes, elementos) {
     }
   }
 }
+function extrairEmbed(mensagem) {
+  if (!mensagem.embeds?.length) {
+    throw new Error('A mensagem não possui uma embed para importar.');
+  }
+
+  if (mensagem.embeds.length !== 1) {
+    throw new Error('O editor importa uma embed por painel.');
+  }
+
+  const embed = mensagem.embeds[0].toJSON();
+  const elementos = [];
+
+  if (embed.title || embed.description) {
+    elementos.push(
+      novoElemento('texto', {
+        conteudo: [
+          embed.title ? `# ${embed.title}` : '',
+          embed.description || ''
+        ].filter(Boolean).join('\n\n')
+      })
+    );
+  }
+
+  for (const campo of embed.fields || []) {
+    elementos.push(
+      novoElemento('texto', {
+        conteudo: `**${campo.name}**\n${campo.value}`
+      })
+    );
+  }
+
+  if (embed.image?.url) {
+    elementos.push(
+      novoElemento('imagem', {
+        url: embed.image.url
+      })
+    );
+  }
+
+  if (embed.thumbnail?.url) {
+    elementos.push(
+      novoElemento('imagem', {
+        url: embed.thumbnail.url
+      })
+    );
+  }
+
+  return {
+    formato: 'embed',
+    elementos,
+    aparencia: {
+      titulo: embed.title || '',
+      descricao: embed.description || '',
+      cor: embed.color
+        ? `#${embed.color.toString(16).padStart(6, '0')}`
+        : '#8B1E3F',
+      autor: embed.author?.name || '',
+      autorIcone: embed.author?.icon_url || '',
+      rodape: embed.footer?.text || '',
+      rodapeIcone: embed.footer?.icon_url || '',
+      imagem: embed.image?.url || '',
+      miniatura: embed.thumbnail?.url || '',
+      timestamp: Boolean(embed.timestamp)
+    }
+  };
+}
+
+function extrairContainer(mensagem) {
+  const componentes = mensagem.components || [];
+
+  if (!componentes.length) {
+    throw new Error('A mensagem não possui um Container V2.');
+  }
+
+  const containers = componentes
+    .map(obterDadosComponente)
+    .filter(componente => componente.type === 17);
+
+  if (containers.length !== 1) {
+    throw new Error('O painel precisa possuir apenas um Container V2.');
+  }
+
+  validarComponentes(containers);
+
+  const elementos = [];
+  extrairComponentes(containers, elementos);
+
+  return {
+    formato: 'container',
+    elementos,
+    aparencia: {
+      cor: containers[0].accent_color
+        ? `#${containers[0].accent_color.toString(16).padStart(6, '0')}`
+        : '#8B1E3F'
+    }
+  };
+}
+
+function extrairLinkMensagem(link) {
+  const correspondencia = link.match(
+    /discord(?:app)?\.com\/channels\/(\d+)\/(\d+)\/(\d+)/
+  );
+
+  if (!correspondencia) {
+    throw new Error('O link da mensagem é inválido.');
+  }
+
+  return {
+    guildId: correspondencia[1],
+    canalId: correspondencia[2],
+    mensagemId: correspondencia[3]
+  };
+}
+
+async function carregarPainelPorLink(interaction, namespace, link) {
+  const ids = extrairLinkMensagem(link);
+
+  if (ids.guildId !== interaction.guildId) {
+    throw new Error('O painel precisa estar neste servidor.');
+  }
+
+  const canal = await interaction.guild.channels.fetch(ids.canalId);
+
+  if (
+    !canal ||
+    !canal.isTextBased() ||
+    !canal.messages
+  ) {
+    throw new Error('Não encontrei o canal dessa publicação.');
+  }
+
+  const mensagem = await canal.messages.fetch(ids.mensagemId);
+
+  const membroBot = await obterMembroBot(interaction.guild);
+
+  if (mensagem.author.id !== membroBot.id) {
+    throw new Error(
+      'Só é possível importar painéis publicados pelo próprio bot.'
+    );
+  }
+
+  let importado;
+
+  if (mensagem.embeds?.length) {
+    importado = extrairEmbed(mensagem);
+  } else {
+    importado = extrairContainer(mensagem);
+  }
+
+  if (mensagem.components?.length) {
+    validarComponentes(mensagem.components);
+
+    if (importado.formato === 'embed') {
+      extrairComponentes(mensagem.components, importado.elementos);
+    }
+  }
+
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id,
+    namespace
+  );
+
+  const atualizada = {
+    ...configuracao,
+    ...importado,
+    publicacao: {
+      publicado: true,
+      guildId: interaction.guildId,
+      canalId: canal.id,
+      mensagemId: mensagem.id,
+      linkMensagem: mensagem.url
+    }
+  };
+
+  await salvarRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id,
+    atualizada
+  );
+
+  return {
+    configuracao: atualizada,
+    mensagem
+  };
+}
+
+async function publicarNoCanal(
+  interaction,
+  namespace,
+  canal
+) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id,
+    namespace
+  );
+
+  if (!configuracao.elementos?.length) {
+    throw new Error('Adicione pelo menos um elemento antes de publicar.');
+  }
+
+  const membroBot = await obterMembroBot(interaction.guild);
+
+  await verificarPermissoes(canal, membroBot);
+
+  const conteudo = renderizarPainel(configuracao);
+
+  const publicacaoAnterior = configuracao.publicacao;
+
+  let mensagem;
+
+  if (
+    publicacaoAnterior?.publicado &&
+    publicacaoAnterior.guildId === interaction.guildId &&
+    publicacaoAnterior.canalId === canal.id &&
+    publicacaoAnterior.mensagemId
+  ) {
+    try {
+      mensagem = await canal.messages.fetch(
+        publicacaoAnterior.mensagemId
+      );
+
+      if (mensagem.author.id !== membroBot.id) {
+        throw new Error(
+          'A mensagem registrada não pertence ao bot.'
+        );
+      }
+
+      await mensagem.edit(conteudo);
+    } catch (erro) {
+      if (erro.code !== 10008) throw erro;
+
+      mensagem = await canal.send(conteudo);
+    }
+  } else {
+    mensagem = await canal.send(conteudo);
+  }
+
+  configuracao.publicacao = {
+    publicado: true,
+    guildId: interaction.guildId,
+    canalId: canal.id,
+    mensagemId: mensagem.id,
+    linkMensagem: mensagem.url
+  };
+
+  await salvarRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id,
+    configuracao
+  );
+
+  return mensagem;
+}
