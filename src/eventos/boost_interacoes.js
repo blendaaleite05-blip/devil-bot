@@ -2,19 +2,29 @@ import {
   processarSolicitacaoBoost
 } from '../systems/vip/boost.js';
 
+import {
+  processarConfiguracaoBoost
+} from '../systems/vip/configuracao_boost.js';
+
 export const nome = 'interactionCreate';
 
 export async function executar(interaction) {
   try {
+    const configuracaoProcessada =
+      await processarConfiguracaoBoost(interaction);
+
+    if (configuracaoProcessada) return;
+
     await processarSolicitacaoBoost(interaction);
+
   } catch (erro) {
     console.error(
-      '[BOOST] Erro ao processar botão:',
+      '[BOOST] Erro ao processar interação:',
       erro
     );
 
     const resposta = {
-      content: 'Não foi possível processar sua solicitação. Tente novamente.',
+      content: 'Não foi possível processar essa ação. Tente novamente.',
       ephemeral: true
     };
 
