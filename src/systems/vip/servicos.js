@@ -35,6 +35,57 @@ async function obterCargoPrincipalVIP(guild) {
   return cargo;
 }
 
+async function obterRecursosDoVIP(guild, membro) {
+  const vip = await obterVIPAtivo(guild.id, membro.id);
+
+  if (!vip) {
+    throw new Error('Você não possui um VIP ativo.');
+  }
+
+  return vip;
+}
+
+async function obterCargoAmigos(guild, membro) {
+  const vip = await obterRecursosDoVIP(guild, membro);
+
+  if (!vip.cargo_amigos_id) {
+    throw new Error('Você ainda não criou seu cargo personalizado.');
+  }
+
+  const cargo = guild.roles.cache.get(vip.cargo_amigos_id);
+
+  if (!cargo) {
+    throw new Error('Seu cargo personalizado não foi encontrado.');
+  }
+
+  return { vip, cargo };
+}
+
+async function obterCallVIP(guild, membro) {
+  const vip = await obterRecursosDoVIP(guild, membro);
+
+  if (!vip.canal_voz_id) {
+    throw new Error('Você ainda não criou sua call VIP.');
+  }
+
+  const canal = guild.channels.cache.get(vip.canal_voz_id);
+
+  if (!canal || canal.type !== ChannelType.GuildVoice) {
+    throw new Error('Sua call VIP não foi encontrada.');
+  }
+
+  return { vip, canal };
+}
+
+async function registrarAlteracao(guild, membro, acao, detalhes = {}) {
+  await registrarHistorico({
+    guildId: guild.id,
+    usuarioId: membro.id,
+    acao,
+    detalhes
+  });
+}
+
 export async function concederCargoPrincipal(guild, membro) {
   const cargo = await obterCargoPrincipalVIP(guild);
 
@@ -46,9 +97,7 @@ export async function concederCargoPrincipal(guild, membro) {
 }
 
 export async function criarCargoAmigos(guild, membro) {
-  const vip = await obterVIPAtivo(guild.id, membro.id);
-
-  if (!vip) throw new Error('Você não possui um VIP ativo.');
+  const vip = await obterRecursosDoVIP(guild, membro);
 
   if (vip.cargo_amigos_id && guild.roles.cache.has(vip.cargo_amigos_id)) {
     throw new Error('Você já possui um cargo de amigos.');
@@ -66,20 +115,18 @@ export async function criarCargoAmigos(guild, membro) {
     cargoAmigosId: cargo.id
   });
 
-  await registrarHistorico({
-    guildId: guild.id,
-    usuarioId: membro.id,
-    acao: 'cargo_amigos_criado',
-    detalhes: { cargoId: cargo.id }
-  });
+  await registrarAlteracao(
+    guild,
+    membro,
+    'cargo_amigos_criado',
+    { cargoId: cargo.id }
+  );
 
   return cargo;
 }
 
 export async function criarCallVIP(guild, membro) {
-  const vip = await obterVIPAtivo(guild.id, membro.id);
-
-  if (!vip) throw new Error('Você não possui um VIP ativo.');
+  const vip = await obterRecursosDoVIP(guild, membro);
 
   if (vip.canal_voz_id && guild.channels.cache.has(vip.canal_voz_id)) {
     throw new Error('Você já possui uma call VIP.');
@@ -138,26 +185,18 @@ export async function criarCallVIP(guild, membro) {
     canalVozId: canal.id
   });
 
-  await registrarHistorico({
-    guildId: guild.id,
-    usuarioId: membro.id,
-    acao: 'call_vip_criada',
-    detalhes: { canalId: canal.id }
-  });
+  await registrarAlteracao(
+    guild,
+    membro,
+    'call_vip_criada',
+    { canalId: canal.id }
+  );
 
   return canal;
 }
 
 export async function adicionarAmigoVIP(guild, vipMembro, amigo) {
-  const vip = await obterVIPAtivo(guild.id, vipMembro.id);
-
-  if (!vip || !vip.cargo_amigos_id) {
-    throw new Error('Crie seu cargo personalizado antes de adicionar amigos.');
-  }
-
-  const cargo = guild.roles.cache.get(vip.cargo_amigos_id);
-
-  if (!cargo) throw new Error('Seu cargo personalizado não foi encontrado.');
+  const { cargo } = await obterCargoAmigos(guild, vipMembro);
 
   if (amigo.id === vipMembro.id) {
     throw new Error('Você não pode adicionar a si mesmo.');
@@ -169,26 +208,18 @@ export async function adicionarAmigoVIP(guild, vipMembro, amigo) {
 
   await amigo.roles.add(cargo, `Adicionado por ${vipMembro.user.tag} ao VIP`);
 
-  await registrarHistorico({
-    guildId: guild.id,
-    usuarioId: vipMembro.id,
-    acao: 'amigo_adicionado',
-    detalhes: { amigoId: amigo.id }
-  });
+  await registrarAlteracao(
+    guild,
+    vipMembro,
+    'amigo_adicionado',
+    { amigoId: amigo.id }
+  );
 
   return cargo;
 }
 
 export async function removerAmigoVIP(guild, vipMembro, amigo) {
-  const vip = await obterVIPAtivo(guild.id, vipMembro.id);
-
-  if (!vip || !vip.cargo_amigos_id) {
-    throw new Error('Você ainda não possui um cargo personalizado.');
-  }
-
-  const cargo = guild.roles.cache.get(vip.cargo_amigos_id);
-
-  if (!cargo) throw new Error('Seu cargo personalizado não foi encontrado.');
+  const { cargo } = await obterCargoAmigos(guild, vipMembro);
 
   if (!amigo.roles.cache.has(cargo.id)) {
     throw new Error('Essa pessoa não possui seu cargo de amigos.');
@@ -196,14 +227,215 @@ export async function removerAmigoVIP(guild, vipMembro, amigo) {
 
   await amigo.roles.remove(cargo, `Removido por ${vipMembro.user.tag} do VIP`);
 
-  await registrarHistorico({
-    guildId: guild.id,
-    usuarioId: vipMembro.id,
-    acao: 'amigo_removido',
-    detalhes: { amigoId: amigo.id }
+  await registrarAlteracao(
+    guild,
+    vipMembro,
+    'amigo_removido',
+    { amigoId: amigo.id }
+  );
+
+  return cargo;
+}
+
+export async function alterarNomeCargoVIP(guild, membro, nome) {
+  const { cargo } = await obterCargoAmigos(guild, membro);
+
+  const nomeLimpo = String(nome).trim();
+
+  if (!nomeLimpo || nomeLimpo.length > 100) {
+    throw new Error('O nome deve ter entre 1 e 100 caracteres.');
+  }
+
+  await cargo.setName(nomeLimpo);
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'cargo_amigos_nome_alterado',
+    { nome: nomeLimpo }
+  );
+
+  return cargo;
+}
+
+export async function alterarCorCargoVIP(guild, membro, cor) {
+  const { cargo } = await obterCargoAmigos(guild, membro);
+
+  const corLimpa = String(cor).trim();
+
+  if (!/^#[0-9A-Fa-f]{6}$/.test(corLimpa)) {
+    throw new Error('Informe uma cor hexadecimal válida. Exemplo: #8B1E3F');
+  }
+
+  await cargo.setColor(corLimpa);
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'cargo_amigos_cor_alterada',
+    { cor: corLimpa }
+  );
+
+  return cargo;
+}
+
+export async function alterarEmojiCargoVIP(guild, membro, emoji) {
+  const { cargo } = await obterCargoAmigos(guild, membro);
+
+  const emojiLimpo = String(emoji).trim();
+
+  if (!emojiLimpo) {
+    throw new Error('Informe um emoji válido.');
+  }
+
+  if (emojiLimpo.length > 100) {
+    throw new Error('O emoji informado é inválido.');
+  }
+
+  await cargo.setUnicodeEmoji(emojiLimpo).catch(() => {
+    throw new Error(
+      'Não foi possível aplicar esse emoji. Verifique se o servidor permite ícones nos cargos.'
+    );
   });
 
-  return true;
+  await registrarAlteracao(
+    guild,
+    membro,
+    'cargo_amigos_emoji_alterado',
+    { emoji: emojiLimpo }
+  );
+
+  return cargo;
+}
+
+export async function alterarNomeCallVIP(guild, membro, nome) {
+  const { canal } = await obterCallVIP(guild, membro);
+
+  const nomeLimpo = String(nome).trim();
+
+  if (!nomeLimpo || nomeLimpo.length > 100) {
+    throw new Error('O nome deve ter entre 1 e 100 caracteres.');
+  }
+
+  await canal.setName(nomeLimpo);
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'call_vip_nome_alterado',
+    { nome: nomeLimpo }
+  );
+
+  return canal;
+}
+
+export async function alterarLimiteCallVIP(guild, membro, limite) {
+  const { canal } = await obterCallVIP(guild, membro);
+
+  const numero = Number(limite);
+
+  if (!Number.isInteger(numero) || numero < 0 || numero > 99) {
+    throw new Error('O limite deve ser de 0 a 99. Use 0 para ilimitado.');
+  }
+
+  await canal.setUserLimit(numero);
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'call_vip_limite_alterado',
+    { limite: numero }
+  );
+
+  return canal;
+}
+
+export async function alterarPrivacidadeCallVIP(guild, membro, privada) {
+  const { vip, canal } = await obterCallVIP(guild, membro);
+
+  const permissoes = [
+    {
+      id: guild.roles.everyone.id,
+      allow: privada
+        ? []
+        : [PermissionFlagsBits.Connect],
+      deny: privada
+        ? [PermissionFlagsBits.Connect]
+        : []
+    }
+  ];
+
+  if (vip.cargo_amigos_id) {
+    permissoes.push({
+      id: vip.cargo_amigos_id,
+      allow: [
+        PermissionFlagsBits.Connect,
+        PermissionFlagsBits.ViewChannel
+      ],
+      deny: []
+    });
+  }
+
+  await canal.permissionOverwrites.set(
+    [
+      ...canal.permissionOverwrites.cache
+        .filter(overwrite =>
+          overwrite.id !== guild.roles.everyone.id &&
+          overwrite.id !== vip.cargo_amigos_id
+        )
+        .map(overwrite => ({
+          id: overwrite.id,
+          allow: overwrite.allow.bitfield,
+          deny: overwrite.deny.bitfield
+        })),
+      ...permissoes
+    ],
+    privada
+      ? 'Call VIP privada'
+      : 'Call VIP liberada para todos'
+  );
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'call_vip_privacidade_alterada',
+    { privada }
+  );
+
+  return canal;
+}
+
+export async function alterarVisibilidadeCallVIP(guild, membro, visivel) {
+  const { vip, canal } = await obterCallVIP(guild, membro);
+
+  await canal.permissionOverwrites.edit(
+    guild.roles.everyone,
+    {
+      ViewChannel: Boolean(visivel),
+      Connect: visivel
+        ? canal.permissionOverwrites.cache.get(guild.roles.everyone.id)
+            ?.allow.has(PermissionFlagsBits.Connect) || false
+        : false
+    }
+  );
+
+  if (vip.cargo_amigos_id) {
+    await canal.permissionOverwrites.edit(
+      vip.cargo_amigos_id,
+      {
+        ViewChannel: true
+      }
+    );
+  }
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'call_vip_visibilidade_alterada',
+    { visivel }
+  );
+
+  return canal;
 }
 
 export async function removerVIPCompleto(
@@ -214,7 +446,9 @@ export async function removerVIPCompleto(
 ) {
   const vip = await obterVIPAtivo(guild.id, usuarioId);
 
-  if (!vip) throw new Error('Esse membro não possui VIP ativo.');
+  if (!vip) {
+    throw new Error('Esse membro não possui VIP ativo.');
+  }
 
   const membro = await guild.members.fetch(usuarioId).catch(() => null);
   const configuracoes = await obterConfiguracaoVIP(guild.id);
