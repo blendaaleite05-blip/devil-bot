@@ -167,7 +167,8 @@ export async function validarCodigo(codigo, guildId) {
 export async function concluirVerificacaoComCodigo(
   codigoId,
   guildId,
-  discordId
+  discordId,
+  executarLiberacao
 ) {
   validarServidor(guildId);
 
@@ -175,8 +176,15 @@ export async function concluirVerificacaoComCodigo(
     throw new Error('Membro inválido.');
   }
 
+  if (typeof executarLiberacao !== 'function') {
+    throw new Error('A liberação do acesso não foi configurada.');
+  }
+
   const conexao = await banco.connect();
+
   let transacaoAberta = false;
+  let desfazerLiberacao = null;
+  let liberacaoExecutada = false;
 
   try {
     await conexao.query('BEGIN');
@@ -226,6 +234,23 @@ export async function concluirVerificacaoComCodigo(
       throw new Error('Este código atingiu o limite de usos.');
     }
 
+    const membroExistente = await conexao.query(
+      `SELECT verificado
+       FROM membros
+       WHERE guild_id = $1
+         AND discord_id = $2
+       FOR UPDATE`,
+      [guildId, discordId]
+    );
+
+    if (membroExistente.rows[0]?.verificado) {
+      throw new Error('Você já está verificado.');
+    }
+
+    // O código permanece bloqueado enquanto o Discord libera o cargo.
+    desfazerLiberacao = await executarLiberacao();
+    liberacaoExecutada = true;
+
     await conexao.query(
       `UPDATE codigos_acesso
        SET usos_atuais = usos_atuais + 1,
@@ -274,6 +299,15 @@ export async function concluirVerificacaoComCodigo(
   } catch (erro) {
     if (transacaoAberta) {
       await conexao.query('ROLLBACK').catch(() => {});
+    }
+
+    if (liberacaoExecutada && typeof desfazerLiberacao === 'function') {
+      await desfazerLiberacao().catch(erroCompensacao => {
+        console.error(
+          'Não foi possível desfazer a liberação do cargo:',
+          erroCompensacao
+        );
+      });
     }
 
     throw erro;
