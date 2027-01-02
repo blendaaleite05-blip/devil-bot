@@ -1,3 +1,4 @@
+
 import {
   obterConfiguracaoVIP,
   salvarConfiguracaoVIP
@@ -237,7 +238,11 @@ async function obterNomeRecurso(guild, id, tipo) {
   }
 }
 
-function ajustarOpcoesDoPainel(configuracao, possuiCargo, possuiCall) {
+function ajustarOpcoesDoPainel(
+  configuracao,
+  possuiCargo,
+  possuiCall
+) {
   const acoesIniciais = new Set([
     'vip:gerenciar:cargo',
     'vip:gerenciar:call',
@@ -255,10 +260,24 @@ function ajustarOpcoesDoPainel(configuracao, possuiCargo, possuiCall) {
     'vip:gerenciar:mostrar'
   ]);
 
-  configuracao.elementos = configuracao.elementos.filter(elemento => {
-    if (elemento.tipo !== 'botao_acao') return true;
+  const ultimasOcorrencias = new Map();
 
-    if (acoesIniciais.has(elemento.acao)) {
+  configuracao.elementos.forEach((elemento, indice) => {
+    if (
+      elemento.tipo === 'botao_acao' &&
+      (
+        elemento.acao === 'vip:gerenciar:emoji' ||
+        elemento.acao === 'vip:gerenciar:cor'
+      )
+    ) {
+      ultimasOcorrencias.set(elemento.acao, indice);
+    }
+  });
+
+  configuracao.elementos = configuracao.elementos.filter(
+    (elemento, indice) => {
+      if (elemento.tipo !== 'botao_acao') return true;
+
       if (elemento.acao === 'vip:gerenciar:cargo') {
         return !possuiCargo;
       }
@@ -271,16 +290,23 @@ function ajustarOpcoesDoPainel(configuracao, possuiCargo, possuiCall) {
         elemento.acao === 'vip:gerenciar:emoji' ||
         elemento.acao === 'vip:gerenciar:cor'
       ) {
-        return possuiCargo;
+        return (
+          possuiCargo &&
+          ultimasOcorrencias.get(elemento.acao) === indice
+        );
       }
-    }
 
-    if (acoesAvancadas.has(elemento.acao)) {
-      return possuiCargo && possuiCall;
-    }
+      if (acoesAvancadas.has(elemento.acao)) {
+        return possuiCargo && possuiCall;
+      }
 
-    return true;
-  });
+      if (acoesIniciais.has(elemento.acao)) {
+        return true;
+      }
+
+      return true;
+    }
+  );
 
   return configuracao;
 }
@@ -313,10 +339,12 @@ export async function criarPainelDoMembroVIP(guild, vip) {
   );
 
   const possuiCargo =
-    Boolean(vip.cargo_amigos_id) && cargo !== 'Não encontrado';
+    Boolean(vip.cargo_amigos_id) &&
+    cargo !== 'Não encontrado';
 
   const possuiCall =
-    Boolean(vip.canal_voz_id) && call !== 'Não encontrado';
+    Boolean(vip.canal_voz_id) &&
+    call !== 'Não encontrado';
 
   const permanente =
     vip.tipo === 'permanente' || !vip.expira_em;
