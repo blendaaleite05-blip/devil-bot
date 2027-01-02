@@ -6,6 +6,7 @@ import {
 } from 'discord.js';
 
 import { obterVIPAtivo } from '../systems/vip/consultas.js';
+
 import {
   obterDiasRestantesVIP,
   obterDataExpiracaoVIP
@@ -40,68 +41,81 @@ export async function executar(message) {
       ? message.guild.channels.cache.get(vip.canal_voz_id)
       : null;
 
+    const possuiCargo = Boolean(cargoAmigos);
+    const possuiCall = Boolean(call);
+
     const embed = new EmbedBuilder()
       .setColor('#8B1E3F')
-      .setTitle('DIABAS — Painel VIP')
+      .setTitle('DIABAS — CENTRAL VIP')
       .setDescription(
-        `Bem-vindo ao seu painel, ${membro}.\n\n` +
-        'Gerencie seus recursos VIP por aqui.'
+        `Seu espaço, suas regras.\\n` +
+        `Gerencie seus benefícios e personalize sua experiência.\\n\\n` +
+        `**MEMBRO VIP**\\n${membro}`
       )
       .addFields(
         {
-          name: 'Seu VIP',
+          name: 'SEU PLANO',
           value: vip.tipo === 'permanente'
             ? 'Permanente'
-            : '30 dias',
+            : 'VIP de 30 dias',
           inline: true
         },
         {
-          name: 'Tempo restante',
+          name: 'TEMPO RESTANTE',
           value: obterDiasRestantesVIP(vip),
           inline: true
         },
         {
-          name: 'Expiração',
+          name: 'EXPIRAÇÃO',
           value: obterDataExpiracaoVIP(vip),
           inline: true
         },
         {
-          name: 'Cargo personalizado',
-          value: cargoAmigos
-            ? `${cargoAmigos}`
-            : 'Ainda não criado',
-          inline: true
-        },
-        {
-          name: 'Sua call',
-          value: call
-            ? `${call}`
-            : 'Ainda não criada',
-          inline: true
+          name: 'SEUS RECURSOS',
+          value:
+            `**Cargo:** ${cargoAmigos || 'Ainda não criado'}\\n` +
+            `**Call:** ${call || 'Ainda não criada'}`
         }
       )
       .setFooter({
-        text: 'DIABAS • Administração pessoal VIP'
+        text: 'DIABAS • SEU VIP, SUAS REGRAS'
       });
 
     const botoes = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId('vip:gerenciar:cargo')
         .setLabel('Criar cargo')
+        .setEmoji('🛡️')
         .setStyle(ButtonStyle.Secondary)
-        .setDisabled(Boolean(cargoAmigos)),
+        .setDisabled(possuiCargo),
 
       new ButtonBuilder()
         .setCustomId('vip:gerenciar:call')
         .setLabel('Criar call')
+        .setEmoji('🎙️')
         .setStyle(ButtonStyle.Secondary)
-        .setDisabled(Boolean(call))
+        .setDisabled(possuiCall),
+
+      new ButtonBuilder()
+        .setCustomId('vip:gerenciar:emoji')
+        .setLabel('Alterar emoji')
+        .setEmoji('✨')
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(!possuiCargo),
+
+      new ButtonBuilder()
+        .setCustomId('vip:gerenciar:cor')
+        .setLabel('Alterar cor')
+        .setEmoji('🎨')
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(!possuiCargo)
     );
 
     await message.reply({
       embeds: [embed],
       components: [botoes]
     });
+
   } catch (erro) {
     console.error('[VIP] Erro ao abrir painel:', erro);
 
