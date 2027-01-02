@@ -2,13 +2,18 @@ import {
   criarCargoAmigos,
   criarCallVIP,
   alterarEmojiCargoVIP,
-  alterarCorCargoVIP
+  alterarCorCargoVIP,
+  alterarNomeCargoVIP,
+  alterarNomeCallVIP,
+  alterarLimiteCallVIP,
+  alterarPrivacidadeCallVIP,
+  alterarVisibilidadeCallVIP
 } from './servicos.js';
 
 const ACOES = {
   'vip:gerenciar:cargo': {
     executar: criarCargoAmigos,
-    mensagem: recurso => `Seu cargo personalizado foi criado e atribuído a você: ${recurso}.`
+    mensagem: recurso => `Seu cargo foi criado e atribuído a você: ${recurso}.`
   },
 
   'vip:gerenciar:call': {
@@ -18,12 +23,51 @@ const ACOES = {
 
   'vip:gerenciar:emoji': {
     executar: alterarEmojiCargoVIP,
-    pergunta: 'Envie o emoji que deseja aplicar ao seu cargo personalizado.'
+    pergunta: 'Envie o emoji que deseja aplicar ao seu cargo.'
   },
 
   'vip:gerenciar:cor': {
     executar: alterarCorCargoVIP,
-    pergunta: 'Envie a cor hexadecimal desejada para seu cargo. Exemplo: #8B1E3F'
+    pergunta: 'Envie a cor hexadecimal desejada. Exemplo: #8B1E3F'
+  },
+
+  'vip:gerenciar:renomear:cargo': {
+    executar: alterarNomeCargoVIP,
+    pergunta: 'Envie o novo nome do seu cargo personalizado.'
+  },
+
+  'vip:gerenciar:renomear:call': {
+    executar: alterarNomeCallVIP,
+    pergunta: 'Envie o novo nome da sua call.'
+  },
+
+  'vip:gerenciar:limite': {
+    executar: alterarLimiteCallVIP,
+    pergunta: 'Informe o limite de pessoas da call. Digite 0 para deixar ilimitada.'
+  },
+
+  'vip:gerenciar:privar': {
+    executar: (guild, membro) =>
+      alterarPrivacidadeCallVIP(guild, membro, true),
+    mensagem: () => 'Sua call agora está privada.'
+  },
+
+  'vip:gerenciar:desprivar': {
+    executar: (guild, membro) =>
+      alterarPrivacidadeCallVIP(guild, membro, false),
+    mensagem: () => 'Sua call agora está desprivada.'
+  },
+
+  'vip:gerenciar:ocultar': {
+    executar: (guild, membro) =>
+      alterarVisibilidadeCallVIP(guild, membro, false),
+    mensagem: () => 'Sua call foi ocultada.'
+  },
+
+  'vip:gerenciar:mostrar': {
+    executar: (guild, membro) =>
+      alterarVisibilidadeCallVIP(guild, membro, true),
+    mensagem: () => 'Sua call voltou a ficar visível.'
   }
 };
 
@@ -40,9 +84,7 @@ async function solicitarTexto(interaction, pergunta) {
     errors: ['time']
   });
 
-  const resposta = mensagens.first();
-
-  return resposta.content.trim();
+  return mensagens.first().content.trim();
 }
 
 export async function processarGerenciamentoVIP(interaction) {
@@ -52,7 +94,7 @@ export async function processarGerenciamentoVIP(interaction) {
 
   if (!acao) return false;
 
-  if (!interaction.guild) {
+  if (!interaction.guild || !interaction.channel) {
     await interaction.reply({
       content: 'Essa ação só pode ser usada dentro do servidor.',
       ephemeral: true
@@ -70,7 +112,7 @@ export async function processarGerenciamentoVIP(interaction) {
       interaction.user.id
     );
 
-    let recurso;
+    let resultado;
 
     if (acao.pergunta) {
       const texto = await solicitarTexto(
@@ -78,28 +120,34 @@ export async function processarGerenciamentoVIP(interaction) {
         acao.pergunta
       );
 
-      recurso = await acao.executar(
+      resultado = await acao.executar(
         interaction.guild,
         membro,
         texto
       );
 
+      const mensagens = {
+        'vip:gerenciar:emoji': 'Emoji do cargo alterado com sucesso.',
+        'vip:gerenciar:cor': 'Cor do cargo alterada com sucesso.',
+        'vip:gerenciar:renomear:cargo': 'Nome do cargo alterado com sucesso.',
+        'vip:gerenciar:renomear:call': 'Nome da call alterado com sucesso.',
+        'vip:gerenciar:limite': 'Limite da call alterado com sucesso.'
+      };
+
       await interaction.editReply({
-        content: interaction.customId === 'vip:gerenciar:emoji'
-          ? `O emoji do seu cargo foi alterado para ${texto}.`
-          : `A cor do seu cargo foi alterada para ${texto}.`
+        content: mensagens[interaction.customId]
       });
 
       return true;
     }
 
-    recurso = await acao.executar(
+    resultado = await acao.executar(
       interaction.guild,
       membro
     );
 
     await interaction.editReply({
-      content: acao.mensagem(recurso)
+      content: acao.mensagem(resultado)
     });
 
   } catch (erro) {
