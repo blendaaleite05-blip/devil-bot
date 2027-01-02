@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -49,29 +50,59 @@ function elementosAtivos(configuracao) {
 }
 
 function criarBotao(elemento) {
-  if (!urlValida(elemento.url)) return null;
+  const texto = textoSeguro(elemento.texto).slice(0, 80) || 'Abrir';
 
-  const botao = new ButtonBuilder()
-    .setLabel(
-      textoSeguro(elemento.texto).slice(0, 80) || 'Abrir'
-    )
-    .setStyle(ButtonStyle.Link)
-    .setURL(elemento.url);
+  if (elemento.tipo === 'botao_acao') {
+    const acao = textoSeguro(elemento.acao);
 
-  if (elemento.emoji) {
-    try {
-      botao.setEmoji(elemento.emoji);
-    } catch {
-      // Um emoji inválido não impede a publicação do painel.
+    if (!/^[a-zA-Z0-9:_-]{1,80}$/.test(acao)) {
+      return null;
     }
+
+    const botao = new ButtonBuilder()
+      .setLabel(texto)
+      .setStyle(ButtonStyle.Secondary)
+      .setCustomId(`painel_acao:${acao}`);
+
+    if (elemento.emoji) {
+      try {
+        botao.setEmoji(elemento.emoji);
+      } catch {
+        // Emoji inválido não impede a publicação.
+      }
+    }
+
+    return botao;
   }
 
-  return botao;
+  if (elemento.tipo === 'botao') {
+    if (!urlValida(elemento.url)) return null;
+
+    const botao = new ButtonBuilder()
+      .setLabel(texto)
+      .setStyle(ButtonStyle.Link)
+      .setURL(elemento.url);
+
+    if (elemento.emoji) {
+      try {
+        botao.setEmoji(elemento.emoji);
+      } catch {
+        // Emoji inválido não impede a publicação.
+      }
+    }
+
+    return botao;
+  }
+
+  return null;
 }
 
 function criarLinhasBotoes(elementos) {
   const botoes = elementos
-    .filter(elemento => elemento.tipo === 'botao')
+    .filter(elemento =>
+      elemento.tipo === 'botao' ||
+      elemento.tipo === 'botao_acao'
+    )
     .map(criarBotao)
     .filter(Boolean)
     .slice(0, 25);
@@ -158,11 +189,9 @@ function criarContainer(configuracao) {
   if (aparencia.autor?.ativo && aparencia.autor.nome) {
     prepararBloco();
 
-    const nome = textoSeguro(aparencia.autor.nome);
-
     adicionarTexto(
       container,
-      `-# ${nome}`
+      `-# ${textoSeguro(aparencia.autor.nome)}`
     );
   }
 
