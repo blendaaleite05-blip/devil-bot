@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   UserSelectMenuBuilder,
@@ -47,6 +48,14 @@ import {
   processarGerenciamentoVIP,
   processarAcaoInternaVIP
 } from '../systems/vip/interacoes.js';
+
+import {
+  processarSolicitacaoBoost
+} from '../systems/vip/boost.js';
+
+import {
+  processarConfiguracaoBoost
+} from '../systems/vip/configuracao_boost.js';
 
 export const nome = 'interactionCreate';
 
@@ -162,6 +171,7 @@ async function selecionarIndicador(interaction) {
     }).catch(() => {});
   }
 }
+
 async function iniciarCodigo(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -318,6 +328,12 @@ async function processarCodigo(interaction) {
 export async function executar(interaction) {
   try {
     const customId = interaction.customId || '';
+
+    // BOOST
+    if (customId.startsWith('boost:')) {
+      if (await processarConfiguracaoBoost(interaction)) return;
+      if (await processarSolicitacaoBoost(interaction)) return;
+    }
 
     // PUBLICAÇÃO E CARREGAMENTO DOS PAINÉIS
     if (
