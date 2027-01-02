@@ -90,3 +90,227 @@ async function iniciarIndicacao(interaction) {
     ephemeral: true
   });
 }
+async function selecionarIndicador(interaction) {
+  if (!interaction.guild) {
+    return responderErro(
+      interaction,
+      'Esse método só pode ser utilizado dentro do servidor.'
+    );
+  }
+
+  await interaction.deferReply({ ephemeral: true });
+
+  try {
+    const recursos = await obterRecursos(interaction.guild.id);
+
+    if (!recursos.permitirIndicacao) {
+      return interaction.editReply({
+        content: 'A entrada por indicação está temporariamente desativada.'
+      });
+    }
+
+    const indicadorId = interaction.values?.[0];
+
+    if (!indicadorId) {
+      return interaction.editReply({
+        content: 'Não foi possível identificar o membro selecionado.'
+      });
+    }
+
+    if (indicadorId === interaction.user.id) {
+      return interaction.editReply({
+        content: 'Você não pode indicar a si mesmo.'
+      });
+    }
+
+    const solicitante = await interaction.guild.members.fetch(
+      interaction.user.id
+    );
+
+    const indicador = await interaction.guild.members.fetch(
+      indicadorId
+    );
+
+    await criarIndicacao(
+      solicitante.id,
+      indicador.id,
+      interaction.guild.id
+    );
+
+    await enviarSolicitacao({
+      guild: interaction.guild,
+      solicitante: solicitante.user,
+      indicador: indicador.user
+    });
+
+    await interaction.editReply({
+      content:
+        'Sua solicitação foi enviada ao membro indicado. Aguarde a resposta dele.'
+    });
+  } catch (erro) {
+    console.error('Erro ao iniciar indicação:', erro);
+
+    const mensagem = erro.message?.includes('acesso liberado')
+      ? 'O membro selecionado ainda não está verificado e não pode indicar outras pessoas.'
+      : erro.message?.includes('pendente')
+        ? 'Você já possui uma solicitação de verificação pendente.'
+        : erro.message || 'Não foi possível enviar sua solicitação.';
+
+    await interaction.editReply({
+      content: mensagem
+    }).catch(() => {});
+  }
+}
+
+async function iniciarCodigo(interaction) {
+  if (!interaction.guild) {
+    return responderErro(
+      interaction,
+      'Esse método só pode ser utilizado dentro do servidor.'
+    );
+  }
+
+  const bloqueio = await consultarBloqueioCodigo(
+    interaction.guild.id,
+    interaction.user.id
+  );
+
+  if (bloqueio.bloqueado) {
+    const data = new Date(bloqueio.ate).toLocaleString('pt-BR');
+
+    return responderErro(
+      interaction,
+      `Você atingiu o limite de tentativas. Tente novamente após ${data}.`
+    );
+  }
+
+  const modal = new ModalBuilder()
+    .setCustomId('verificacao:processar_codigo')
+    .setTitle('Verificação por código');
+
+  const campo = new TextInputBuilder()
+    .setCustomId('codigo')
+    .setLabel('Digite seu código de acesso')
+    .setPlaceholder('Exemplo: ABC123')
+    .setStyle(TextInputStyle.Short)
+    .setMinLength(6)
+    .setMaxLength(6)
+    .setRequired(true);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(campo)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function processarCodigo(interaction) {
+  if (!interaction.guild) {
+    return responderErro(
+      interaction,
+      'Esse método só pode ser utilizado dentro do servidor.'
+    );
+  }
+
+  await interaction.deferReply({ ephemeral: true });
+
+  try {
+    const recursos = await obterRecursos(interaction.guild.id);
+
+    if (!recursos.permitirCodigo) {
+      return interaction.editReply({
+        content: 'A entrada por código está temporariamente desativada.'
+      });
+    }
+
+    const bloqueio = await consultarBloqueioCodigo(
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    if (bloqueio.bloqueado) {
+      const data = new Date(bloqueio.ate).toLocaleString('pt-BR');
+
+      return interaction.editReply({
+        content: `Você atingiu o limite de tentativas. Tente novamente após ${data}.`
+      });
+    }
+
+    const codigo = interaction.fields
+      .getTextInputValue('codigo')
+      .trim()
+      .toUpperCase();
+
+    const validacao = await validarCodigo(
+      codigo,
+      interaction.guild.id
+    );
+
+    if (!validacao.valido) {
+      const falha = await registrarFalhaCodigo(
+        interaction.guild.id,
+        interaction.user.id
+      );
+
+      if (falha.bloqueado) {
+        return interaction.editReply({
+          content: 'Código inválido. Você atingiu o limite de tentativas e ficará bloqueado por 15 minutos.'
+        });
+      }
+
+      return interaction.editReply({
+        content: `${validacao.motivo} Tentativas: ${falha.tentativas}/5.`
+      });
+    }
+
+    const configuracaoCargo = await obterConfiguracao(
+      interaction.guild.id,
+      'cargo_verificado'
+    );
+
+    const cargoId = typeof configuracaoCargo === 'string'
+      ? configuracaoCargo
+      : configuracaoCargo?.cargoId ?? configuracaoCargo?.id;
+
+    if (!cargoId) {
+      throw new Error(
+        'O cargo de membro verificado ainda não foi configurado.'
+      );
+    }
+
+    const membro = await interaction.guild.members.fetch(
+      interaction.user.id
+    );
+
+    await membro.roles.add(
+      cargoId,
+      'Verificação concluída por código de acesso'
+    );
+
+    await concluirVerificacaoComCodigo(
+      validacao.codigoId,
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    await limparTentativasCodigo(
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    await enviarMensagemEntrada(
+      interaction.guild,
+      membro
+    );
+
+    await interaction.editReply({
+      content: 'Código confirmado! Sua verificação foi concluída e seu acesso foi liberado.'
+    });
+  } catch (erro) {
+    console.error('Erro ao processar código de verificação:', erro);
+
+    await interaction.editReply({
+      content: erro.message || 'Não foi possível concluir sua verificação.'
+    }).catch(() => {});
+  }
+}
