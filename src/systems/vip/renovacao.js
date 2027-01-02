@@ -9,7 +9,8 @@ import { config } from '../../config/ambiente.js';
 
 import {
   concederVIP,
-  registrarHistorico
+  registrarHistorico,
+  atualizarRecursosVIP
 } from './consultas.js';
 
 import {
@@ -88,6 +89,12 @@ async function concederVIPPeloPainel(interaction, partes) {
         membro
       );
 
+      await atualizarRecursosVIP({
+        guildId: interaction.guild.id,
+        usuarioId: membro.id,
+        cargoVipId: cargo.id
+      });
+
       await registrarHistorico({
         guildId: interaction.guild.id,
         usuarioId: membro.id,
@@ -150,6 +157,7 @@ async function concederVIPPeloPainel(interaction, partes) {
     return true;
   }
 }
+
 async function renovarVIP(interaction, vip) {
   const resultado = await banco.query(
     `UPDATE devil_vips
