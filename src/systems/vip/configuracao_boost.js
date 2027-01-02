@@ -1,10 +1,14 @@
+
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
   RoleSelectMenuBuilder,
   ChannelSelectMenuBuilder,
-  ChannelType
+  ChannelType,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle
 } from 'discord.js';
 
 import { config } from '../../config/ambiente.js';
@@ -38,7 +42,7 @@ export async function criarPainelConfiguracaoBoost(guildId) {
     .setMinValues(1)
     .setMaxValues(1);
 
-  const botao = new ButtonBuilder()
+  const botaoAtivar = new ButtonBuilder()
     .setCustomId('boost:config:alternar')
     .setLabel(
       boost.solicitacoesAtivas
@@ -51,6 +55,11 @@ export async function criarPainelConfiguracaoBoost(guildId) {
         : ButtonStyle.Success
     );
 
+  const botaoPersonalizar = new ButtonBuilder()
+    .setCustomId('boost:config:personalizar')
+    .setLabel('Personalizar painel de benefícios')
+    .setStyle(ButtonStyle.Primary);
+
   return {
     content:
       '🩸 **DIABAS — Configuração de Boosters**\n\n' +
@@ -59,14 +68,72 @@ export async function criarPainelConfiguracaoBoost(guildId) {
       `**Canal de benefícios:** ${boost.canalBeneficiosId ? `<#${boost.canalBeneficiosId}>` : 'Não configurado'}\n` +
       `**Solicitações:** ${boost.solicitacoesAtivas ? 'Ativadas' : 'Desativadas'}\n` +
       `**Avisos de novos Boosters:** ${boost.ativo ? 'Ativados' : 'Desativados'}\n\n` +
-      'Selecione os cargos e canais abaixo. Depois, ative o sistema quando tudo estiver configurado.',
+      '**Personalização do painel:**\n' +
+      `Título: ${boost.painelTitulo || 'DIABAS — Benefícios exclusivos'}\n` +
+      `Descrição: ${boost.painelDescricao || 'Descrição padrão'}\n` +
+      `Botão: ${boost.botaoTexto || 'Solicitar meu VIP'}\n\n` +
+      'Selecione os cargos e canais abaixo. Você também pode personalizar os textos do painel.',
     components: [
       new ActionRowBuilder().addComponents(cargo),
       new ActionRowBuilder().addComponents(canalGeral),
       new ActionRowBuilder().addComponents(canalBeneficios),
-      new ActionRowBuilder().addComponents(botao)
+      new ActionRowBuilder().addComponents(botaoAtivar),
+      new ActionRowBuilder().addComponents(botaoPersonalizar)
     ]
   };
+}
+
+function criarCampo(id, titulo, valor, estilo, limite) {
+  const campo = new TextInputBuilder()
+    .setCustomId(id)
+    .setLabel(titulo)
+    .setStyle(estilo)
+    .setMaxLength(limite)
+    .setRequired(false);
+
+  if (valor) {
+    campo.setValue(String(valor).slice(0, limite));
+  }
+
+  return new ActionRowBuilder().addComponents(campo);
+}
+
+async function abrirModalPersonalizacao(interaction) {
+  const configuracao = await obterConfiguracaoVIP(
+    interaction.guild.id
+  );
+
+  const boost = configuracao.boost || {};
+
+  const modal = new ModalBuilder()
+    .setCustomId('boost:config:salvar_personalizacao')
+    .setTitle('Personalizar benefícios Boost');
+
+  modal.addComponents(
+    criarCampo(
+      'titulo',
+      'Título do painel',
+      boost.painelTitulo || 'DIABAS — Benefícios exclusivos',
+      TextInputStyle.Short,
+      100
+    ),
+    criarCampo(
+      'descricao',
+      'Descrição do painel',
+      boost.painelDescricao || '',
+      TextInputStyle.Paragraph,
+      1000
+    ),
+    criarCampo(
+      'botao',
+      'Texto do botão',
+      boost.botaoTexto || 'Solicitar meu VIP',
+      TextInputStyle.Short,
+      80
+    )
+  );
+
+  await interaction.showModal(modal);
 }
 
 export async function processarConfiguracaoBoost(interaction) {
@@ -100,6 +167,47 @@ export async function processarConfiguracaoBoost(interaction) {
     );
 
     const boost = configuracao.boost || {};
+
+    if (
+      interaction.isButton() &&
+      customId === 'boost:config:personalizar'
+    ) {
+      await abrirModalPersonalizacao(interaction);
+      return true;
+    }
+
+    if (
+      interaction.isModalSubmit() &&
+      customId === 'boost:config:salvar_personalizacao'
+    ) {
+      const titulo = interaction.fields
+        .getTextInputValue('titulo')
+        .trim();
+
+      const descricao = interaction.fields
+        .getTextInputValue('descricao')
+        .trim();
+
+      const botaoTexto = interaction.fields
+        .getTextInputValue('botao')
+        .trim();
+
+      await salvarConfiguracaoVIP(interaction.guild.id, {
+        boost: {
+          ...boost,
+          painelTitulo: titulo || 'DIABAS — Benefícios exclusivos',
+          painelDescricao: descricao,
+          botaoTexto: botaoTexto || 'Solicitar meu VIP'
+        }
+      });
+
+      await interaction.reply({
+        content: 'Personalização do painel de benefícios salva com sucesso!',
+        ephemeral: true
+      });
+
+      return true;
+    }
 
     if (interaction.isRoleSelectMenu()) {
       await salvarConfiguracaoVIP(interaction.guild.id, {
