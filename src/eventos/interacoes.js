@@ -1,10 +1,10 @@
+
 import {
   ActionRowBuilder,
   UserSelectMenuBuilder,
   ModalBuilder,
   TextInputBuilder,
-  TextInputStyle,
-  PermissionFlagsBits
+  TextInputStyle
 } from 'discord.js';
 
 import { banco } from '../database/conexao.js';
@@ -43,6 +43,7 @@ import { processarAdministracaoTellonym } from '../systems/tellonym/administraca
 import { processarInteracaoTellonym } from '../systems/tellonym/fluxo.js';
 
 import { processarBotoesVIP } from '../systems/vip/renovacao.js';
+
 import {
   processarGerenciamentoVIP,
   processarAcaoInternaVIP
@@ -196,6 +197,7 @@ async function selecionarIndicador(interaction) {
     }).catch(() => {});
   }
 }
+
 async function iniciarCodigo(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -226,7 +228,7 @@ async function iniciarCodigo(interaction) {
     .setCustomId('codigo')
     .setLabel('Digite seu código de acesso')
     .setPlaceholder('Exemplo: ABC123')
-    .setStyle( TextInputStyle.Short)
+    .setStyle(TextInputStyle.Short)
     .setMinLength(6)
     .setMaxLength(6)
     .setRequired(true);
@@ -348,7 +350,8 @@ async function processarCodigo(interaction) {
     }).catch(() => {});
   }
 }
-async function executar(interaction) {
+
+export async function executar(interaction) {
   try {
     const customId = interaction.customId || '';
 
@@ -377,51 +380,24 @@ async function executar(interaction) {
 
     // VIP
     if (customId.startsWith('vip:')) {
-      if (await processarBotoesVIP(interaction)) {
-        return;
-      }
-
-      if (await processarGerenciamentoVIP(interaction)) {
-        return;
-      }
+      if (await processarBotoesVIP(interaction)) return;
+      if (await processarGerenciamentoVIP(interaction)) return;
     }
 
     // TELLONYM
     if (customId.startsWith('tellonym:')) {
-      if (await processarAdministracaoTellonym(interaction)) {
-        return;
-      }
-
-      if (await processarInteracaoTellonym(interaction)) {
-        return;
-      }
+      if (await processarAdministracaoTellonym(interaction)) return;
+      if (await processarInteracaoTellonym(interaction)) return;
     }
 
     // EDITOR DE VERIFICAÇÃO
     if (customId.startsWith('verificacao_editor:')) {
-      if (await processarInteracaoEditor(interaction)) {
-        return;
-      }
-
-      if (await processarBotoesEditor(interaction)) {
-        return;
-      }
-
-      if (await processarRecursosEditor(interaction)) {
-        return;
-      }
-
-      if (await processarFormatoEditor(interaction)) {
-        return;
-      }
-
-      if (await processarPublicacaoEditor(interaction)) {
-        return;
-      }
-
-      if (await processarEdicaoEditor(interaction)) {
-        return;
-      }
+      if (await processarInteracaoEditor(interaction)) return;
+      if (await processarBotoesEditor(interaction)) return;
+      if (await processarRecursosEditor(interaction)) return;
+      if (await processarFormatoEditor(interaction)) return;
+      if (await processarPublicacaoEditor(interaction)) return;
+      if (await processarEdicaoEditor(interaction)) return;
     }
 
     // VERIFICAÇÃO POR INDICAÇÃO
@@ -460,9 +436,7 @@ async function executar(interaction) {
 
     // APROVAR OU RECUSAR SOLICITAÇÕES
     if (customId.startsWith('verificacao:')) {
-      if (await processarResposta(interaction)) {
-        return;
-      }
+      if (await processarResposta(interaction)) return;
     }
 
   } catch (erro) {
@@ -476,8 +450,4 @@ async function executar(interaction) {
       'Ocorreu um erro ao processar essa interação. Tente novamente.'
     );
   }
-}
-
-export async function executarEvento(client) {
-  client.on('interactionCreate', executar);
 }
