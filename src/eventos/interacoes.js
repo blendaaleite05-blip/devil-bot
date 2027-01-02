@@ -34,6 +34,7 @@ import { processarEdicaoEditor } from '../systems/verification/editor/editar.js'
 
 import { processarAdministracaoTellonym } from '../systems/tellonym/administracao.js';
 import { processarInteracaoTellonym } from '../systems/tellonym/fluxo.js';
+import { processarBotoesVIP } from '../systems/vip/renovacao.js';
 
 export const nome = 'interactionCreate';
 
@@ -410,6 +411,13 @@ async function processarCodigo(interaction) {
 
 export async function executar(interaction) {
   try {
+    if (
+      interaction.isButton() &&
+      interaction.customId?.startsWith('vip:')
+    ) {
+      if (await processarBotoesVIP(interaction)) return;
+    }
+
     if (await processarAdministracaoTellonym(interaction)) return;
     if (await processarInteracaoTellonym(interaction)) return;
 
