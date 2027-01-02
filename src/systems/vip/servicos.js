@@ -100,18 +100,21 @@ function permissoesDeAcessoVIP() {
   };
 }
 
-async function configurarAcessoDaCall(guild, membro, vip, canal, privada = true) {
+// Configura separadamente a visibilidade e a privacidade da call.
+async function configurarAcessoDaCall(
+  guild,
+  membro,
+  vip,
+  canal,
+  privada = true,
+  oculta = false
+) {
   await canal.permissionOverwrites.edit(
     guild.roles.everyone.id,
-    privada
-      ? {
-          ViewChannel: false,
-          Connect: false
-        }
-      : {
-          ViewChannel: true,
-          Connect: true
-        }
+    {
+      ViewChannel: !oculta,
+      Connect: !privada
+    }
   );
 
   await canal.permissionOverwrites.edit(membro.id, {
@@ -177,9 +180,11 @@ export async function criarCargoAmigos(guild, membro) {
         .catch(() => null);
 
       if (canal && canal.type === ChannelType.GuildVoice) {
-        await canal.permissionOverwrites.edit(
-          cargo.id,
-          permissoesDeAcessoVIP()
+        await configurarAcessoDaCall(
+          guild,
+          membro,
+          { ...vip, cargo_amigos_id: cargo.id },
+          canal
         );
       }
     }
@@ -298,303 +303,4 @@ export async function criarCallVIP(guild, membro) {
   );
 
   return canal;
-}
-
-export async function adicionarAmigoVIP(guild, donoVIP, amigo) {
-  const { vip, cargo } = await obterCargoAmigos(guild, donoVIP);
-
-  if (amigo.id === donoVIP.id) {
-    throw new Error('Você já possui seu próprio cargo de amigos.');
-  }
-
-  if (amigo.user.bot) {
-    throw new Error('Não é possível adicionar bots.');
-  }
-
-  if (amigo.roles.cache.has(cargo.id)) {
-    throw new Error('Esse membro já possui acesso aos seus amigos VIP.');
-  }
-
-  await amigo.roles.add(
-    cargo,
-    `Adicionado pelo VIP ${donoVIP.user.tag}`
-  );
-
-  await registrarAlteracao(
-    guild,
-    donoVIP,
-    'amigo_adicionado',
-    {
-      amigoId: amigo.id,
-      cargoId: cargo.id,
-      canalId: vip.canal_voz_id || null
-    }
-  );
-
-  return cargo;
-}
-
-export async function removerAmigoVIP(guild, donoVIP, amigo) {
-  const { cargo } = await obterCargoAmigos(guild, donoVIP);
-
-  if (!amigo.roles.cache.has(cargo.id)) {
-    throw new Error('Esse membro não possui seu cargo de amigos.');
-  }
-
-  await amigo.roles.remove(
-    cargo,
-    `Removido pelo VIP ${donoVIP.user.tag}`
-  );
-
-  await registrarAlteracao(
-    guild,
-    donoVIP,
-    'amigo_removido',
-    {
-      amigoId: amigo.id,
-      cargoId: cargo.id
-    }
-  );
-
-  return cargo;
-}
-
-export async function alterarNomeCargoVIP(guild, membro, novoNome) {
-  const { cargo } = await obterCargoAmigos(guild, membro);
-
-  const nome = String(novoNome || '').trim();
-
-  if (!nome || nome.length > 100) {
-    throw new Error('O nome deve ter entre 1 e 100 caracteres.');
-  }
-
-  await cargo.setName(nome);
-
-  await registrarAlteracao(
-    guild,
-    membro,
-    'cargo_amigos_renomeado',
-    { nome }
-  );
-
-  return cargo;
-}
-
-export async function alterarCorCargoVIP(guild, membro, cor) {
-  const { cargo } = await obterCargoAmigos(guild, membro);
-
-  const hexadecimal = String(cor || '').trim();
-
-  if (!/^#[0-9A-Fa-f]{6}$/.test(hexadecimal)) {
-    throw new Error('Informe uma cor hexadecimal válida. Exemplo: #8B1E3F');
-  }
-
-  await cargo.setColor(hexadecimal);
-
-  await registrarAlteracao(
-    guild,
-    membro,
-    'cargo_amigos_cor_alterada',
-    { cor: hexadecimal }
-  );
-
-  return cargo;
-}
-
-export async function alterarEmojiCargoVIP(guild, membro, emoji) {
-  const { cargo } = await obterCargoAmigos(guild, membro);
-
-  const valor = String(emoji || '').trim();
-
-  if (!valor) {
-    throw new Error('Informe um emoji válido.');
-  }
-
-  if (!cargo.setUnicodeEmoji || valor.length > 16) {
-    throw new Error(
-      'Este emoji não é compatível com o ícone do cargo. Use um emoji Unicode.'
-    );
-  }
-
-  await cargo.setUnicodeEmoji(valor);
-
-  await registrarAlteracao(
-    guild,
-    membro,
-    'cargo_amigos_emoji_alterado',
-    { emoji: valor }
-  );
-
-  return cargo;
-}
-
-export async function alterarNomeCallVIP(guild, membro, novoNome) {
-  const { canal } = await obterCallVIP(guild, membro);
-
-  const nome = String(novoNome || '').trim();
-
-  if (!nome || nome.length > 100) {
-    throw new Error('O nome deve ter entre 1 e 100 caracteres.');
-  }
-
-  await canal.setName(nome);
-
-  await registrarAlteracao(
-    guild,
-    membro,
-    'call_vip_renomeada',
-    { nome }
-  );
-
-  return canal;
-}
-
-export async function alterarLimiteCallVIP(guild, membro, limite) {
-  const { canal } = await obterCallVIP(guild, membro);
-
-  const quantidade = Number(limite);
-
-  if (
-    !Number.isInteger(quantidade) ||
-    quantidade < 0 ||
-    quantidade > 99
-  ) {
-    throw new Error('O limite deve ser um número entre 0 e 99. Use 0 para ilimitado.');
-  }
-
-  await canal.setUserLimit(quantidade);
-
-  await registrarAlteracao(
-    guild,
-    membro,
-    'call_vip_limite_alterado',
-    { limite: quantidade }
-  );
-
-  return canal;
-}
-
-export async function alterarPrivacidadeCallVIP(guild, membro, privada) {
-  const { vip, canal } = await obterCallVIP(guild, membro);
-
-  await configurarAcessoDaCall(
-    guild,
-    membro,
-    vip,
-    canal,
-    Boolean(privada)
-  );
-
-  await registrarAlteracao(
-    guild,
-    membro,
-    privada ? 'call_vip_privada' : 'call_vip_publica'
-  );
-
-  return canal;
-}
-
-export async function alterarVisibilidadeCallVIP(guild, membro, ocultar) {
-  const { vip, canal } = await obterCallVIP(guild, membro);
-
-  if (ocultar) {
-    // Mantém o dono e os amigos autorizados com acesso,
-    // mas impede que @everyone veja a call.
-    await canal.permissionOverwrites.edit(
-      guild.roles.everyone.id,
-      {
-        ViewChannel: false,
-        Connect: false
-      }
-    );
-  } else {
-    // A call volta a aparecer para o servidor.
-    await canal.permissionOverwrites.edit(
-      guild.roles.everyone.id,
-      {
-        ViewChannel: true,
-        Connect: true
-      }
-    );
-
-    // Reaplica as permissões individuais do dono e dos amigos.
-    await configurarAcessoDaCall(
-      guild,
-      membro,
-      vip,
-      canal,
-      true
-    );
-  }
-
-  await registrarAlteracao(
-    guild,
-    membro,
-    ocultar ? 'call_vip_ocultada' : 'call_vip_exibida'
-  );
-
-  return canal;
-}
-
-export async function removerVIPCompleto(guild, vip) {
-  if (!guild || !vip) {
-    throw new Error('Dados do VIP não encontrados.');
-  }
-
-  const membro = await guild.members
-    .fetch(vip.usuario_id)
-    .catch(() => null);
-
-  if (membro && vip.cargo_vip_id) {
-    await membro.roles.remove(vip.cargo_vip_id).catch(() => null);
-  }
-
-  if (membro && vip.cargo_amigos_id) {
-    await membro.roles.remove(vip.cargo_amigos_id).catch(() => null);
-  }
-
-  if (vip.canal_voz_id) {
-    const canal = await guild.channels
-      .fetch(vip.canal_voz_id)
-      .catch(() => null);
-
-    if (canal) {
-      await canal.delete(
-        'VIP cancelado ou expirado'
-      ).catch(() => null);
-    }
-  }
-
-  if (vip.cargo_amigos_id) {
-    const cargo = await guild.roles
-      .fetch(vip.cargo_amigos_id)
-      .catch(() => null);
-
-    if (cargo) {
-      await cargo.delete(
-        'VIP cancelado ou expirado'
-      ).catch(() => null);
-    }
-  }
-
-  await banco.query(
-    `UPDATE devil_vips
-     SET cargo_amigos_id = NULL,
-         canal_voz_id = NULL,
-         atualizado_em = NOW()
-     WHERE id = $1`,
-    [vip.id]
-  );
-
-  await registrarHistorico({
-    guildId: guild.id,
-    usuarioId: vip.usuario_id,
-    acao: 'recursos_vip_removidos',
-    detalhes: {
-      cargoAmigosId: vip.cargo_amigos_id || null,
-      canalVozId: vip.canal_voz_id || null
-    }
-  });
-
-  return true;
 }
