@@ -52,104 +52,189 @@ async function enviarAvisoExpiracao(client, vip) {
       components: [botoes]
     });
 
-    await registrarTentativaDeAviso(vip);
-
-    return true;
-
   } catch (erro) {
     console.error(
       `[VIP] Não foi possível enviar o aviso para ${vip.usuario_id}:`,
       erro
     );
+  }
 
-    try {
-      await registrarTentativaDeAviso(vip);
-    } catch (erroBanco) {
-      console.error(
-        `[VIP] Não foi possível registrar a tentativa do VIP ${vip.id}:`,
-        erroBanco
+  // Registra a tentativa mesmo se a DM estiver fechada,
+  // evitando que o bot tente enviar a mesma mensagem a cada minuto.
+  await registrarTentativaDeAviso(vip);
+}
+
+function recursoJaNaoExiste(erro) {
+  return [10003, 10007, 10011].includes(Number(erro?.code));
+}
+
+async function buscarMembro(guild, usuarioId) {
+  try {
+    return await guild.members.fetch(usuarioId);
+  } catch (erro) {
+    if (recursoJaNaoExiste(erro)) return null;
+    throw erro;
+  }
+}
+
+async function buscarCargo(guild, cargoId) {
+  if (!cargoId) return null;
+
+  try {
+    return await guild.roles.fetch(cargoId);
+  } catch (erro) {
+    if (recursoJaNaoExiste(erro)) return null;
+    throw erro;
+  }
+}
+
+async function buscarCanal(guild, canalId) {
+  if (!canalId) return null;
+
+  try {
+    return await guild.channels.fetch(canalId);
+  } catch (erro) {
+    if (recursoJaNaoExiste(erro)) return null;
+    throw erro;
+  }
+}
+
+async function removerCargoDoMembro(membro, cargo, motivo) {
+  if (!membro || !cargo) return;
+
+  if (!membro.roles.cache.has(cargo.id)) return;
+
+  try {
+    await membro.roles.remove(cargo, motivo);
+  } catch (erro) {
+    if (recursoJaNaoExiste(erro)) return;
+    throw erro;
+  }
+}
+
+async function excluirCanal(canal, motivo) {
+  if (!canal) return;
+
+  try {
+    await canal.delete(motivo);
+  } catch (erro) {
+    if (recursoJaNaoExiste(erro)) return;
+    throw erro;
+  }
+}
+
+async function excluirCargo(cargo, motivo) {
+  if (!cargo) return;
+
+  try {
+    await cargo.delete(motivo);
+  } catch (erro) {
+    if (recursoJaNaoExiste(erro)) return;
+    throw erro;
+  }
+}
+
+async function registrarExpiracao(vip, guild) {
+  const conexao = await banco.connect();
+
+  try {
+    await conexao.query('BEGIN');
+
+    const resultado = await conexao.query(
+      `UPDATE devil_vips
+       SET
+         status = 'expirado',
+         atualizado_em = NOW()
+       WHERE id = $1
+         AND guild_id = $2
+         AND status = 'ativo'
+         AND tipo = '30_dias'
+         AND expira_em <= NOW()
+       RETURNING id`,
+      [vip.id, guild.id]
+    );
+
+    if (resultado.rowCount > 0) {
+      await conexao.query(
+        `INSERT INTO devil_vip_historico (
+          guild_id,
+          usuario_id,
+          administrador_id,
+          acao,
+          detalhes
+        )
+        VALUES ($1, $2, NULL, $3, $4)`,
+        [
+          guild.id,
+          vip.usuario_id,
+          'vip_expirado',
+          JSON.stringify({
+            vipId: vip.id,
+            motivo: 'Prazo de 30 dias encerrado.'
+          })
+        ]
       );
     }
 
-    return false;
+    await conexao.query('COMMIT');
+
+    return resultado.rowCount > 0;
+
+  } catch (erro) {
+    await conexao.query('ROLLBACK');
+    throw erro;
+
+  } finally {
+    conexao.release();
   }
 }
 
 async function expirarVIP(guild, vip) {
-  const membro = await guild.members.fetch(
+  const motivo = 'VIP expirado automaticamente';
+
+  const membro = await buscarMembro(
+    guild,
     vip.usuario_id
-  ).catch(() => null);
-
-  if (membro && vip.cargo_vip_id) {
-    const cargoVip = await guild.roles.fetch(
-      vip.cargo_vip_id
-    ).catch(() => null);
-
-    if (cargoVip && membro.roles.cache.has(cargoVip.id)) {
-      await membro.roles.remove(
-        cargoVip,
-        'VIP expirado automaticamente'
-      ).catch(erro => {
-        console.error('Erro ao remover cargo VIP:', erro);
-      });
-    }
-  }
-
-  if (vip.canal_voz_id) {
-    const canal = await guild.channels.fetch(
-      vip.canal_voz_id
-    ).catch(() => null);
-
-    if (canal) {
-      await canal.delete(
-        'VIP expirado automaticamente'
-      ).catch(erro => {
-        console.error('Erro ao excluir call VIP:', erro);
-      });
-    }
-  }
-
-  if (vip.cargo_amigos_id) {
-    const cargo = await guild.roles.fetch(
-      vip.cargo_amigos_id
-    ).catch(() => null);
-
-    if (cargo) {
-      await cargo.delete(
-        'VIP expirado automaticamente'
-      ).catch(erro => {
-        console.error('Erro ao excluir cargo de amigos:', erro);
-      });
-    }
-  }
-
-  await banco.query(
-    `UPDATE devil_vips
-     SET
-       status = 'expirado',
-       atualizado_em = NOW()
-     WHERE id = $1
-       AND status = 'ativo'`,
-    [vip.id]
   );
 
-  await banco.query(
-    `INSERT INTO devil_vip_historico (
-      guild_id,
-      usuario_id,
-      acao,
-      detalhes
-    )
-    VALUES ($1, $2, $3, $4)`,
-    [
-      guild.id,
-      vip.usuario_id,
-      'vip_expirado',
-      JSON.stringify({
-        motivo: 'Prazo de 30 dias encerrado.'
-      })
-    ]
+  // O cargo principal é compartilhado.
+  // Apenas removemos esse cargo do membro.
+  const cargoVip = await buscarCargo(
+    guild,
+    vip.cargo_vip_id
   );
+
+  await removerCargoDoMembro(
+    membro,
+    cargoVip,
+    motivo
+  );
+
+  // A call é exclusiva do VIP e pode ser excluída.
+  const canal = await buscarCanal(
+    guild,
+    vip.canal_voz_id
+  );
+
+  await excluirCanal(canal, motivo);
+
+  // O cargo personalizado também é exclusivo do VIP.
+  const cargoAmigos = await buscarCargo(
+    guild,
+    vip.cargo_amigos_id
+  );
+
+  await removerCargoDoMembro(
+    membro,
+    cargoAmigos,
+    motivo
+  );
+
+  await excluirCargo(cargoAmigos, motivo);
+
+  // Só altera o status depois que todas as remoções
+  // necessárias forem concluídas sem falhas.
+  return registrarExpiracao(vip, guild);
 }
 
 export async function verificarVIPs(client) {
@@ -163,8 +248,18 @@ export async function verificarVIPs(client) {
        AND aviso_expiracao_em IS NULL`
   );
 
+  let totalAvisos = 0;
+
   for (const vip of avisos.rows) {
-    await enviarAvisoExpiracao(client, vip);
+    try {
+      await enviarAvisoExpiracao(client, vip);
+      totalAvisos++;
+    } catch (erro) {
+      console.error(
+        `[VIP] Erro ao registrar aviso do VIP ${vip.id}:`,
+        erro
+      );
+    }
   }
 
   const expirados = await banco.query(
@@ -179,21 +274,26 @@ export async function verificarVIPs(client) {
 
   for (const vip of expirados.rows) {
     try {
-      const guild = await client.guilds.fetch(vip.guild_id);
+      const guild = await client.guilds.fetch(
+        vip.guild_id
+      );
 
-      await expirarVIP(guild, vip);
-      totalExpirados++;
+      const expirou = await expirarVIP(guild, vip);
+
+      if (expirou) {
+        totalExpirados++;
+      }
 
     } catch (erro) {
       console.error(
-        `[VIP] Erro ao expirar o VIP ${vip.id}:`,
+        `[VIP] Erro ao expirar o VIP ${vip.id}. Ele continuará ativo no banco para nova tentativa:`,
         erro
       );
     }
   }
 
   return {
-    avisos: avisos.rows.length,
+    avisos: totalAvisos,
     expirados: totalExpirados
   };
 }
