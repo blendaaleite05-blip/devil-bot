@@ -431,3 +431,242 @@ export async function alterarCorCargoVIP(guild, membro, cor) {
 
   return cargo;
 }
+export async function alterarEmojiCargoVIP(guild, membro, emoji) {
+  const { cargo } = await obterCargoAmigos(guild, membro);
+
+  const emojiFinal = String(emoji || '').trim();
+
+  if (!emojiFinal) {
+    throw new Error('Informe um emoji válido.');
+  }
+
+  if (typeof cargo.setUnicodeEmoji !== 'function') {
+    throw new Error('O Discord não disponibilizou a alteração de emoji para esse cargo.');
+  }
+
+  await cargo.setUnicodeEmoji(
+    emojiFinal,
+    `Emoji alterado pelo VIP ${membro.user.tag}`
+  );
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'cargo_amigos_emoji_alterado',
+    { emoji: emojiFinal }
+  );
+
+  return cargo;
+}
+
+export async function alterarNomeCallVIP(guild, membro, nome) {
+  const { canal } = await obterCallVIP(guild, membro);
+
+  const nomeFinal = String(nome || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  if (!nomeFinal) {
+    throw new Error('Informe um nome válido para sua call.');
+  }
+
+  if (nomeFinal.length > 100) {
+    throw new Error('O nome da call deve ter até 100 caracteres.');
+  }
+
+  await canal.setName(
+    nomeFinal,
+    `Nome alterado pelo VIP ${membro.user.tag}`
+  );
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'call_vip_renomeada',
+    { nome: nomeFinal }
+  );
+
+  return canal;
+}
+
+export async function alterarLimiteCallVIP(guild, membro, limite) {
+  const { canal } = await obterCallVIP(guild, membro);
+
+  const numero = Number(limite);
+
+  if (
+    !Number.isInteger(numero) ||
+    numero < 0 ||
+    numero > 99
+  ) {
+    throw new Error('O limite deve ser um número entre 0 e 99.');
+  }
+
+  await canal.setUserLimit(
+    numero,
+    `Limite alterado pelo VIP ${membro.user.tag}`
+  );
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'call_vip_limite_alterado',
+    { limite: numero }
+  );
+
+  return canal;
+}
+
+export async function alterarPrivacidadeCallVIP(
+  guild,
+  membro,
+  privada
+) {
+  const { vip, canal } = await obterCallVIP(guild, membro);
+
+  const everyone = canal.permissionOverwrites.cache.get(
+    guild.roles.everyone.id
+  );
+
+  const oculta = Boolean(
+    everyone?.deny.has(PermissionFlagsBits.ViewChannel)
+  );
+
+  await configurarAcessoDaCall(
+    guild,
+    membro,
+    vip,
+    canal,
+    Boolean(privada),
+    oculta
+  );
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    privada ? 'call_vip_privada' : 'call_vip_publica'
+  );
+
+  return canal;
+}
+
+export async function alterarVisibilidadeCallVIP(
+  guild,
+  membro,
+  mostrar
+) {
+  const { vip, canal } = await obterCallVIP(guild, membro);
+
+  const everyone = canal.permissionOverwrites.cache.get(
+    guild.roles.everyone.id
+  );
+
+  const privada = Boolean(
+    everyone?.deny.has(PermissionFlagsBits.Connect)
+  );
+
+  await configurarAcessoDaCall(
+    guild,
+    membro,
+    vip,
+    canal,
+    privada,
+    !Boolean(mostrar)
+  );
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    mostrar ? 'call_vip_mostrada' : 'call_vip_ocultada'
+  );
+
+  return canal;
+}
+
+export async function removerVIPCompleto(
+  guild,
+  usuarioId,
+  administradorId = null,
+  motivo = 'Remoção dos recursos VIP'
+) {
+  const resultado = await banco.query(
+    `SELECT *
+     FROM devil_vips
+     WHERE guild_id = $1
+       AND usuario_id = $2
+       AND status = 'ativo'
+     LIMIT 1`,
+    [guild.id, usuarioId]
+  );
+
+  const vip = resultado.rows[0];
+
+  if (!vip) {
+    throw new Error('Não foi encontrado um VIP ativo para esse membro.');
+  }
+
+  const membro = await guild.members
+    .fetch(usuarioId)
+    .catch(() => null);
+
+  if (membro && vip.cargo_vip_id) {
+    await membro.roles.remove(
+      vip.cargo_vip_id,
+      motivo
+    ).catch(() => null);
+  }
+
+  if (membro && vip.cargo_amigos_id) {
+    await membro.roles.remove(
+      vip.cargo_amigos_id,
+      motivo
+    ).catch(() => null);
+  }
+
+  if (vip.canal_voz_id) {
+    const canal = await guild.channels
+      .fetch(vip.canal_voz_id)
+      .catch(() => null);
+
+    if (canal) {
+      await canal.delete(motivo).catch(() => null);
+    }
+  }
+
+  if (vip.cargo_amigos_id) {
+    const cargo = await guild.roles
+      .fetch(vip.cargo_amigos_id)
+      .catch(() => null);
+
+    if (cargo) {
+      await cargo.delete(motivo).catch(() => null);
+    }
+  }
+
+  await banco.query(
+    `UPDATE devil_vips
+     SET
+       status = 'removido',
+       atualizado_em = NOW()
+     WHERE id = $1`,
+    [vip.id]
+  );
+
+  await registrarHistorico({
+    guildId: guild.id,
+    usuarioId,
+    administradorId,
+    acao: 'vip_removido',
+    detalhes: {
+      vipId: vip.id,
+      motivo
+    }
+  });
+
+  return vip;
+}
