@@ -411,3 +411,96 @@ async function processarCodigo(interaction) {
     }
   }
 }
+export async function executar(interaction) {
+  try {
+    // Ações internas dos painéis publicados.
+    if (
+      interaction.isButton() &&
+      interaction.customId?.startsWith('painel_acao:')
+    ) {
+      const acao = interaction.customId.slice(
+        'painel_acao:'.length
+      );
+
+      if (await processarAcaoInternaVIP(interaction, acao)) {
+        return;
+      }
+    }
+
+    // Botões de concessão, renovação e cancelamento do VIP.
+    if (
+      interaction.isButton() &&
+      interaction.customId?.startsWith('vip:')
+    ) {
+      if (await processarBotoesVIP(interaction)) return;
+      if (await processarGerenciamentoVIP(interaction)) return;
+    }
+
+    // Administração e fluxo do Tellonym.
+    if (await processarAdministracaoTellonym(interaction)) return;
+    if (await processarInteracaoTellonym(interaction)) return;
+
+    // Editor do painel de verificação.
+    if (interaction.customId?.startsWith('verificacao_editor:')) {
+      if (await processarBotoesEditor(interaction)) return;
+      if (await processarRecursosEditor(interaction)) return;
+      if (await processarFormatoEditor(interaction)) return;
+      if (await processarPublicacaoEditor(interaction)) return;
+      if (await processarEdicaoEditor(interaction)) return;
+
+      await processarInteracaoEditor(interaction);
+      return;
+    }
+
+    // Iniciar verificação por indicação.
+    if (
+      interaction.isButton() &&
+      interaction.customId === 'verificacao:iniciar_indicacao'
+    ) {
+      await iniciarIndicacao(interaction);
+      return;
+    }
+
+    // Iniciar verificação por código.
+    if (
+      interaction.isButton() &&
+      interaction.customId === 'verificacao:iniciar_codigo'
+    ) {
+      await iniciarCodigo(interaction);
+      return;
+    }
+
+    // Seleção do membro que fez a indicação.
+    if (
+      interaction.isUserSelectMenu() &&
+      interaction.customId === 'verificacao:selecionar_indicador'
+    ) {
+      await selecionarIndicador(interaction);
+      return;
+    }
+
+    // Envio do código de acesso.
+    if (
+      interaction.isModalSubmit() &&
+      interaction.customId === 'verificacao:enviar_codigo'
+    ) {
+      await processarCodigo(interaction);
+      return;
+    }
+
+    // Respostas às solicitações de verificação.
+    if (
+      interaction.isButton() &&
+      interaction.customId?.startsWith('verificacao:')
+    ) {
+      await processarResposta(interaction);
+    }
+  } catch (erro) {
+    console.error('Erro ao processar interação:', erro);
+
+    await responderErro(
+      interaction,
+      'Ocorreu um erro ao processar essa interação.'
+    );
+  }
+}
