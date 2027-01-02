@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -42,15 +41,28 @@ export async function criarPainelConfiguracaoBoost(guildId) {
     .setMinValues(1)
     .setMaxValues(1);
 
-  const botaoAtivar = new ButtonBuilder()
-    .setCustomId('boost:config:alternar')
+  const botaoSolicitacoes = new ButtonBuilder()
+    .setCustomId('boost:config:alternar_solicitacoes')
     .setLabel(
       boost.solicitacoesAtivas
-        ? 'Desativar sistema de Boosters'
-        : 'Ativar sistema de Boosters'
+        ? 'Desativar solicitações'
+        : 'Ativar solicitações'
     )
     .setStyle(
       boost.solicitacoesAtivas
+        ? ButtonStyle.Danger
+        : ButtonStyle.Success
+    );
+
+  const botaoAvisos = new ButtonBuilder()
+    .setCustomId('boost:config:alternar_avisos')
+    .setLabel(
+      boost.ativo
+        ? 'Desativar avisos'
+        : 'Ativar avisos'
+    )
+    .setStyle(
+      boost.ativo
         ? ButtonStyle.Danger
         : ButtonStyle.Success
     );
@@ -65,19 +77,23 @@ export async function criarPainelConfiguracaoBoost(guildId) {
       '🩸 **DIABAS — Configuração de Boosters**\n\n' +
       `**Cargo de impulsionador:** ${boost.cargoId ? `<@&${boost.cargoId}>` : 'Não configurado'}\n` +
       `**Canal de notificações:** ${boost.canalGeralId ? `<#${boost.canalGeralId}>` : 'Não configurado'}\n` +
-      `**Canal de benefícios:** ${boost.canalBeneficiosId ? `<#${boost.canalBeneficiosId}>` : 'Não configurado'}\n` +
+      `**Canal de benefícios:** ${boost.canalBeneficiosId ? `<#${boost.canalBeneficiosId}>` : 'Não configurado'}\n\n` +
       `**Solicitações:** ${boost.solicitacoesAtivas ? 'Ativadas' : 'Desativadas'}\n` +
       `**Avisos de novos Boosters:** ${boost.ativo ? 'Ativados' : 'Desativados'}\n\n` +
       '**Personalização do painel:**\n' +
       `Título: ${boost.painelTitulo || 'DIABAS — Benefícios exclusivos'}\n` +
       `Descrição: ${boost.painelDescricao || 'Descrição padrão'}\n` +
       `Botão: ${boost.botaoTexto || 'Solicitar meu VIP'}\n\n` +
-      'Selecione os cargos e canais abaixo. Você também pode personalizar os textos do painel.',
+      'Selecione os cargos e canais abaixo e configure cada função separadamente.',
+
     components: [
       new ActionRowBuilder().addComponents(cargo),
       new ActionRowBuilder().addComponents(canalGeral),
       new ActionRowBuilder().addComponents(canalBeneficios),
-      new ActionRowBuilder().addComponents(botaoAtivar),
+      new ActionRowBuilder().addComponents(
+        botaoSolicitacoes,
+        botaoAvisos
+      ),
       new ActionRowBuilder().addComponents(botaoPersonalizar)
     ]
   };
@@ -240,12 +256,17 @@ export async function processarConfiguracaoBoost(interaction) {
 
     } else if (
       interaction.isButton() &&
-      customId === 'boost:config:alternar'
+      customId === 'boost:config:alternar_solicitacoes'
     ) {
+      const ativar = !boost.solicitacoesAtivas;
+
       if (
-        !boost.cargoId ||
-        !boost.canalGeralId ||
-        !boost.canalBeneficiosId
+        ativar &&
+        (
+          !boost.cargoId ||
+          !boost.canalGeralId ||
+          !boost.canalBeneficiosId
+        )
       ) {
         await interaction.reply({
           content: 'Configure primeiro o cargo de impulsionador e os dois canais.',
@@ -255,13 +276,32 @@ export async function processarConfiguracaoBoost(interaction) {
         return true;
       }
 
-      const ativo = !boost.solicitacoesAtivas;
+      await salvarConfiguracaoVIP(interaction.guild.id, {
+        boost: {
+          ...boost,
+          solicitacoesAtivas: ativar
+        }
+      });
+
+    } else if (
+      interaction.isButton() &&
+      customId === 'boost:config:alternar_avisos'
+    ) {
+      const ativar = !boost.ativo;
+
+      if (ativar && (!boost.cargoId || !boost.canalGeralId)) {
+        await interaction.reply({
+          content: 'Configure primeiro o cargo de impulsionador e o canal de notificações.',
+          ephemeral: true
+        });
+
+        return true;
+      }
 
       await salvarConfiguracaoVIP(interaction.guild.id, {
         boost: {
           ...boost,
-          ativo,
-          solicitacoesAtivas: ativo
+          ativo: ativar
         }
       });
 
