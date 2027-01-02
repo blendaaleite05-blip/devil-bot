@@ -1,4 +1,3 @@
-
 import {
   ModalBuilder,
   ActionRowBuilder,
@@ -23,19 +22,22 @@ const PREFIXO_MODAL = 'vip:gerenciar:modal:';
 const ACOES = {
   'vip:gerenciar:cargo': {
     executar: criarCargoAmigos,
-    mensagem: recurso => `Seu cargo foi criado e atribuído a você: ${recurso}.`
+    mensagem: recurso =>
+      `Seu cargo foi criado e atribuído a você: ${recurso}.`
   },
 
   'vip:gerenciar:call': {
     executar: criarCallVIP,
-    mensagem: recurso => `Sua call VIP foi criada: ${recurso}.`
+    mensagem: recurso =>
+      `Sua call VIP foi criada: ${recurso}.`
   },
 
   'vip:gerenciar:emoji': {
     executar: alterarEmojiCargoVIP,
-    pergunta: 'Envie o emoji que deseja aplicar ao seu cargo.',
-    sucesso: 'Emoji do cargo alterado com sucesso.',
-    maxLength: 50
+    pergunta:
+      'Emoji Unicode, emoji do servidor ou URL HTTPS de imagem.',
+    sucesso: 'Ícone do cargo alterado com sucesso.',
+    maxLength: 4000
   },
 
   'vip:gerenciar:cor': {
@@ -61,7 +63,8 @@ const ACOES = {
 
   'vip:gerenciar:limite': {
     executar: alterarLimiteCallVIP,
-    pergunta: 'Informe o limite de pessoas da call. Digite 0 para deixar ilimitada.',
+    pergunta:
+      'Informe o limite de pessoas. Digite 0 para deixar ilimitada.',
     sucesso: 'Limite da call alterado com sucesso.',
     maxLength: 2
   },
@@ -112,7 +115,12 @@ function criarModal(acaoId, acao) {
   return modal;
 }
 
-async function executarAcao(interaction, acaoId, acao, texto = null) {
+async function executarAcao(
+  interaction,
+  acaoId,
+  acao,
+  texto = null
+) {
   await interaction.deferReply({
     ephemeral: true
   });
@@ -143,7 +151,9 @@ async function executarAcao(interaction, acaoId, acao, texto = null) {
     console.error('[VIP] Erro no gerenciamento:', erro);
 
     await interaction.editReply({
-      content: erro.message || 'Não foi possível concluir essa ação.'
+      content:
+        erro.message ||
+        'Não foi possível concluir essa ação.'
     }).catch(() => {});
   }
 
@@ -154,7 +164,10 @@ export async function processarGerenciamentoVIP(
   interaction,
   acaoForcada = null
 ) {
-  if (!interaction.isButton() && !interaction.isModalSubmit()) {
+  if (
+    !interaction.isButton() &&
+    !interaction.isModalSubmit()
+  ) {
     return false;
   }
 
@@ -165,7 +178,9 @@ export async function processarGerenciamentoVIP(
       return false;
     }
 
-    acaoId = interaction.customId.slice(PREFIXO_MODAL.length);
+    acaoId = interaction.customId.slice(
+      PREFIXO_MODAL.length
+    );
   }
 
   const acao = ACOES[acaoId];
@@ -175,7 +190,8 @@ export async function processarGerenciamentoVIP(
   if (!interaction.guild) {
     if (interaction.isRepliable()) {
       await interaction.reply({
-        content: 'Essa ação só pode ser usada dentro do servidor.',
+        content:
+          'Essa ação só pode ser usada dentro do servidor.',
         ephemeral: true
       }).catch(() => {});
     }
