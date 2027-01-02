@@ -162,3 +162,267 @@ async function selecionarIndicador(interaction) {
     }).catch(() => {});
   }
 }
+async function iniciarCodigo(interaction) {
+  if (!interaction.guild) {
+    return responderErro(
+      interaction,
+      'Esse método só pode ser utilizado dentro do servidor.'
+    );
+  }
+
+  const bloqueio = await consultarBloqueioCodigo(
+    interaction.guild.id,
+    interaction.user.id
+  );
+
+  if (bloqueio.bloqueado) {
+    const data = new Date(bloqueio.ate).toLocaleString('pt-BR');
+
+    return responderErro(
+      interaction,
+      `Você atingiu o limite de tentativas. Tente novamente após ${data}.`
+    );
+  }
+
+  const modal = new ModalBuilder()
+    .setCustomId('verificacao:processar_codigo')
+    .setTitle('Verificação por código');
+
+  const campo = new TextInputBuilder()
+    .setCustomId('codigo')
+    .setLabel('Digite seu código de acesso')
+    .setPlaceholder('Exemplo: ABC123')
+    .setStyle(TextInputStyle.Short)
+    .setMinLength(6)
+    .setMaxLength(6)
+    .setRequired(true);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(campo)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function processarCodigo(interaction) {
+  if (!interaction.guild) {
+    return responderErro(
+      interaction,
+      'Esse método só pode ser utilizado dentro do servidor.'
+    );
+  }
+
+  await interaction.deferReply({ ephemeral: true });
+
+  try {
+    const recursos = await obterRecursos(interaction.guild.id);
+
+    if (!recursos.permitirCodigo) {
+      return interaction.editReply({
+        content: 'A entrada por código está temporariamente desativada.'
+      });
+    }
+
+    const bloqueio = await consultarBloqueioCodigo(
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    if (bloqueio.bloqueado) {
+      const data = new Date(bloqueio.ate).toLocaleString('pt-BR');
+
+      return interaction.editReply({
+        content: `Você atingiu o limite de tentativas. Tente novamente após ${data}.`
+      });
+    }
+
+    const codigo = interaction.fields
+      .getTextInputValue('codigo')
+      .trim()
+      .toUpperCase();
+
+    const validacao = await validarCodigo(
+      codigo,
+      interaction.guild.id
+    );
+
+    if (!validacao.valido) {
+      const falha = await registrarFalhaCodigo(
+        interaction.guild.id,
+        interaction.user.id
+      );
+
+      if (falha.bloqueado) {
+        return interaction.editReply({
+          content: 'Código inválido. Você atingiu o limite de tentativas e ficará bloqueado por 15 minutos.'
+        });
+      }
+
+      return interaction.editReply({
+        content: `${validacao.motivo} Tentativas: ${falha.tentativas}/5.`
+      });
+    }
+
+    const configuracaoCargo = await obterConfiguracao(
+      interaction.guild.id,
+      'cargo_verificado'
+    );
+
+    const cargoId = typeof configuracaoCargo === 'string'
+      ? configuracaoCargo
+      : configuracaoCargo?.cargoId ?? configuracaoCargo?.id;
+
+    if (!cargoId) {
+      throw new Error(
+        'O cargo de membro verificado ainda não foi configurado.'
+      );
+    }
+
+    const membro = await interaction.guild.members.fetch(
+      interaction.user.id
+    );
+
+    await membro.roles.add(
+      cargoId,
+      'Verificação concluída por código de acesso'
+    );
+
+    await concluirVerificacaoComCodigo(
+      validacao.codigoId,
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    await limparTentativasCodigo(
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    await enviarMensagemEntrada(
+      interaction.guild,
+      membro
+    );
+
+    await interaction.editReply({
+      content: 'Código confirmado! Sua verificação foi concluída e seu acesso foi liberado.'
+    });
+  } catch (erro) {
+    console.error('Erro ao processar código de verificação:', erro);
+
+    await interaction.editReply({
+      content: erro.message || 'Não foi possível concluir sua verificação.'
+    }).catch(() => {});
+  }
+}
+
+export async function executar(interaction) {
+  try {
+    const customId = interaction.customId || '';
+
+    // PUBLICAÇÃO E CARREGAMENTO DOS PAINÉIS
+    if (
+      customId === 'painel_editor:publicar' ||
+      customId === 'painel_editor:carregar' ||
+      customId.startsWith('painel_publicacao:') ||
+      customId === 'painel_editor_vip:publicar' ||
+      customId === 'painel_editor_vip:carregar' ||
+      customId.startsWith('painel_publicacao_vip:')
+    ) {
+      await processarInteracaoPublicacao(interaction);
+      return;
+    }
+
+    // DEMAIS AÇÕES DO EDITOR VIP
+    if (customId.startsWith('painel_editor_vip:')) {
+      await processarInteracaoPainel(interaction, 'vip');
+      return;
+    }
+
+    // DEMAIS AÇÕES DO EDITOR UNIVERSAL
+    if (customId.startsWith('painel_editor:')) {
+      await processarInteracaoPainel(interaction, 'principal');
+      return;
+    }
+
+    // AÇÕES INTERNAS DOS PAINÉIS
+    if (customId.startsWith('painel_acao:')) {
+      await processarAcaoInternaVIP(
+        interaction,
+        customId.slice('painel_acao:'.length)
+      );
+      return;
+    }
+
+    // VIP
+    if (customId.startsWith('vip:')) {
+      if (await processarBotoesVIP(interaction)) return;
+      if (await processarGerenciamentoVIP(interaction)) return;
+    }
+
+    // TELLONYM
+    if (customId.startsWith('tellonym:')) {
+      if (await processarAdministracaoTellonym(interaction)) return;
+      if (await processarInteracaoTellonym(interaction)) return;
+    }
+
+    // EDITOR DE VERIFICAÇÃO
+    if (customId.startsWith('verificacao_editor:')) {
+      if (await processarInteracaoEditor(interaction)) return;
+      if (await processarBotoesEditor(interaction)) return;
+      if (await processarRecursosEditor(interaction)) return;
+      if (await processarFormatoEditor(interaction)) return;
+      if (await processarPublicacaoEditor(interaction)) return;
+      if (await processarEdicaoEditor(interaction)) return;
+    }
+
+    // VERIFICAÇÃO POR INDICAÇÃO
+    if (
+      customId === 'verificacao:iniciar_indicacao' &&
+      interaction.isButton()
+    ) {
+      await iniciarIndicacao(interaction);
+      return;
+    }
+
+    if (
+      customId === 'verificacao:selecionar_indicador' &&
+      interaction.isUserSelectMenu()
+    ) {
+      await selecionarIndicador(interaction);
+      return;
+    }
+
+    // VERIFICAÇÃO POR CÓDIGO
+    if (
+      customId === 'verificacao:iniciar_codigo' &&
+      interaction.isButton()
+    ) {
+      await iniciarCodigo(interaction);
+      return;
+    }
+
+    if (
+      customId === 'verificacao:processar_codigo' &&
+      interaction.isModalSubmit()
+    ) {
+      await processarCodigo(interaction);
+      return;
+    }
+
+    // APROVAR OU RECUSAR SOLICITAÇÕES
+    if (customId.startsWith('verificacao:')) {
+      if (await processarResposta(interaction)) return;
+    }
+
+  } catch (erro) {
+    console.error(
+      'Erro ao processar interação:',
+      erro
+    );
+
+    await responderErro(
+      interaction,
+      'Ocorreu um erro ao processar essa interação. Tente novamente.'
+    );
+  }
+}
