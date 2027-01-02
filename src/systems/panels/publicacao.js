@@ -420,3 +420,138 @@ async function carregarMensagemExistente(interaction, namespace) {
     'Painel carregado no editor. As alterações ainda não foram publicadas.'
   );
 }
+async function publicarPainel(interaction, namespace, canalId) {
+  const rascunho = await obterRascunho(interaction, namespace);
+
+  if (!rascunho) {
+    return responder(interaction, 'Não encontrei o rascunho do painel.');
+  }
+
+  const canal = await interaction.guild.channels.fetch(canalId);
+
+  if (
+    !canal ||
+    !canal.isTextBased() ||
+    !canal.messages
+  ) {
+    return responder(
+      interaction,
+      'O canal selecionado não permite publicar mensagens.'
+    );
+  }
+
+  const membroBot = await obterMembroBot(interaction.guild);
+
+  try {
+    await verificarPermissoes(canal, membroBot);
+  } catch (erro) {
+    return responder(interaction, erro.message);
+  }
+
+  let payload;
+
+  try {
+    payload = await renderizarPainel(rascunho);
+  } catch (erro) {
+    return responder(
+      interaction,
+      `Não consegui montar o painel: ${erro.message}`
+    );
+  }
+
+  const publicacaoAnterior = rascunho.publicacao;
+  let mensagem;
+
+  if (
+    publicacaoAnterior?.messageId &&
+    publicacaoAnterior?.channelId
+  ) {
+    try {
+      const canalAnterior = await interaction.guild.channels.fetch(
+        publicacaoAnterior.channelId
+      );
+
+      if (
+        canalAnterior?.isTextBased() &&
+        canalAnterior.messages
+      ) {
+        mensagem = await canalAnterior.messages.fetch(
+          publicacaoAnterior.messageId
+        );
+      }
+    } catch {
+      mensagem = null;
+    }
+  }
+
+  try {
+    if (mensagem) {
+      await mensagem.edit(payload);
+    } else {
+      mensagem = await canal.send(payload);
+    }
+  } catch (erro) {
+    return responder(
+      interaction,
+      `Não foi possível publicar o painel: ${erro.message}`
+    );
+  }
+
+  rascunho.publicacao = {
+    guildId: interaction.guild.id,
+    channelId: canal.id,
+    messageId: mensagem.id,
+    link: mensagem.url,
+    publicado: true
+  };
+
+  await salvarRascunhoPainel(
+    interaction.guild.id,
+    interaction.user.id,
+    rascunho
+  );
+
+  return responder(
+    interaction,
+    mensagem.id === publicacaoAnterior?.messageId
+      ? 'Painel atualizado na mensagem anterior.'
+      : 'Painel publicado com sucesso.'
+  );
+}
+
+async function processarSelecaoCanal(interaction, namespace) {
+  const canalId = interaction.values?.[0];
+
+  if (!canalId) {
+    return responder(
+      interaction,
+      'Nenhum canal foi selecionado.'
+    );
+  }
+
+  await interaction.deferUpdate();
+
+  return publicarPainel(
+    interaction,
+    namespace,
+    canalId
+  );
+}
+
+function identificarAcaoPublicacao(customId, namespace) {
+  const prefixoAtual = prefixo(namespace);
+
+  if (customId === `${prefixoAtual}:canal:publicar`) {
+    return 'publicar';
+  }
+
+  if (customId === `${prefixoAtual}:canal:carregar`) {
+    return 'carregar';
+  }
+
+  if (customId === `${prefixoAtual}:modal:carregar`) {
+    return 'modal_carregar';
+  }
+
+  return null;
+}
