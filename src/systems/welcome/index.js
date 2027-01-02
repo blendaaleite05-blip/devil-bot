@@ -42,6 +42,9 @@ export async function obterConfiguracaoWelcome(guildId) {
   return {
     ...padrao,
     ...salva,
+    tempoApagar: Number.isFinite(Number(salva.tempoApagar))
+      ? Math.max(1, Math.min(86400, Math.floor(Number(salva.tempoApagar))))
+      : padrao.tempoApagar,
     mensagens: Array.isArray(salva.mensagens)
       ? salva.mensagens
       : padrao.mensagens
@@ -133,9 +136,11 @@ export async function enviarMensagemEntrada(guild, membro) {
     configuracao
   );
 
+  const tempoApagar = configuracao.tempoApagar * 1000;
+
   setTimeout(async () => {
     await enviada.delete().catch(() => {});
-  }, 60 * 1000);
+  }, tempoApagar);
 
   return enviada;
 }
