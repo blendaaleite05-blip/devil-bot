@@ -252,3 +252,128 @@ async function abrirSelecaoPublicacao(interaction, namespace) {
     flags: MessageFlags.Ephemeral
   });
 }
+async function abrirModalCarregar(interaction, namespace) {
+  const modal = new ModalBuilder()
+    .setCustomId(`${prefixo(namespace)}:modal:carregar`)
+    .setTitle('Carregar painel existente');
+
+  const campo = new TextInputBuilder()
+    .setCustomId('link_mensagem')
+    .setLabel('Link da mensagem do painel')
+    .setPlaceholder('Cole aqui o link da mensagem')
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(300);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(campo)
+  );
+
+  return interaction.showModal(modal);
+}
+
+function extrairIdMensagem(link) {
+  if (typeof link !== 'string') return null;
+
+  const correspondencia = link.match(
+    /discord(?:app)?\.com\/channels\/(\d+)\/(\d+)\/(\d+)/
+  );
+
+  if (!correspondencia) return null;
+
+  return {
+    guildId: correspondencia[1],
+    canalId: correspondencia[2],
+    mensagemId: correspondencia[3]
+  };
+}
+
+async function carregarMensagemExistente(interaction, namespace) {
+  const link = interaction.fields.getTextInputValue('link_mensagem');
+  const identificadores = extrairIdMensagem(link);
+
+  if (!identificadores) {
+    return responder(
+      interaction,
+      'O link informado não é válido. Copie o link da mensagem do painel e tente novamente.'
+    );
+  }
+
+  if (identificadores.guildId !== interaction.guild.id) {
+    return responder(
+      interaction,
+      'Essa mensagem não pertence a este servidor.'
+    );
+  }
+
+  await interaction.deferReply({
+    flags: MessageFlags.Ephemeral
+  });
+
+  try {
+    const canal = await interaction.guild.channels.fetch(
+      identificadores.canalId
+    );
+
+    if (!canal?.isTextBased() || !canal.messages) {
+      return interaction.editReply(
+        'Não consegui acessar o canal dessa mensagem.'
+      );
+    }
+
+    const membroBot = await obterMembroBot(interaction.guild);
+    await verificarPermissoes(canal, membroBot);
+
+    const mensagem = await canal.messages.fetch(
+      identificadores.mensagemId
+    );
+
+    if (!mensagem) {
+      return interaction.editReply(
+        'Não encontrei essa mensagem.'
+      );
+    }
+
+    const elementos = [];
+
+    validarComponentes(mensagem.components);
+    extrairComponentes(mensagem.components, elementos);
+
+    const embed = mensagem.embeds?.[0]?.toJSON?.() || null;
+
+    const configuracao = {
+      namespace,
+      formato: mensagem.flags?.has?.(32768) ? 'container' : 'embed',
+      titulo: embed?.title || '',
+      descricao: embed?.description || mensagem.content || '',
+      cor: embed?.color
+        ? `#${embed.color.toString(16).padStart(6, '0')}`
+        : '#8B1E3F',
+      autor: embed?.author?.name || '',
+      rodape: embed?.footer?.text || '',
+      banner: embed?.image?.url || '',
+      miniatura: embed?.thumbnail?.url || '',
+      elementos,
+      mensagemId: mensagem.id,
+      canalId: canal.id
+    };
+
+    await salvarRascunhoPainel(
+      interaction.guild.id,
+      interaction.user.id,
+      configuracao
+    );
+
+    return interaction.editReply(
+      'Painel carregado! Agora você pode editar os elementos pelo editor.'
+    );
+  } catch (erro) {
+    console.error('[PAINEL] Erro ao carregar mensagem:', erro);
+
+    return interaction.editReply(
+      erro.message?.includes('O bot precisa de')
+        ? erro.message
+        : 'Não consegui carregar essa mensagem. Confira o link e as permissões do bot.'
+    );
+  }
+}
