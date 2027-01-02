@@ -733,3 +733,505 @@ async function salvarOrganizacao(interaction) {
 
   await responder(interaction, 'Organização atualizada.');
 }
+
+async function processarModalEdicao(interaction, elementoId) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const elemento = configuracao.elementos.find(
+    item => item.id === elementoId
+  );
+
+  if (!elemento) {
+    await responder(interaction, 'Elemento não encontrado.');
+    return;
+  }
+
+  const modal = new ModalBuilder()
+    .setCustomId(`painel_editor:salvar_edicao:${elementoId}`)
+    .setTitle('Editar elemento');
+
+  if (elemento.tipo === 'texto') {
+    modal.addComponents(
+      campo(
+        'conteudo',
+        'Conteúdo',
+        elemento.conteudo,
+        TextInputStyle.Paragraph,
+        4000,
+        true
+      )
+    );
+  } else if (elemento.tipo === 'imagem') {
+    modal.addComponents(
+      campo('url', 'URL da imagem', elemento.url, TextInputStyle.Short, 1000, true)
+    );
+  } else if (elemento.tipo === 'botao') {
+    modal.addComponents(
+      campo('texto', 'Texto', elemento.texto, TextInputStyle.Short, 80, true),
+      campo('url', 'URL', elemento.url, TextInputStyle.Short, 1000, true),
+      campo('emoji', 'Emoji', elemento.emoji || '', TextInputStyle.Short, 100, false)
+    );
+  } else if (elemento.tipo === 'botao_acao') {
+    modal.addComponents(
+      campo('texto', 'Texto', elemento.texto, TextInputStyle.Short, 80, true),
+      campo('emoji', 'Emoji', elemento.emoji || '', TextInputStyle.Short, 100, false)
+    );
+  } else if (elemento.tipo === 'galeria') {
+    modal.addComponents(
+      campo(
+        'urls',
+        'URLs, uma por linha',
+        (elemento.imagens || []).join('\n'),
+        TextInputStyle.Paragraph,
+        4000,
+        true
+      )
+    );
+  } else {
+    await responder(
+      interaction,
+      'Este tipo de elemento não possui campos editáveis.'
+    );
+    return;
+  }
+
+  await interaction.showModal(modal);
+}
+
+async function salvarEdicaoElemento(interaction, elementoId) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const elemento = configuracao.elementos.find(
+    item => item.id === elementoId
+  );
+
+  if (!elemento) {
+    await responder(interaction, 'Elemento não encontrado.');
+    return;
+  }
+
+  let alteracoes = {};
+
+  if (elemento.tipo === 'texto') {
+    alteracoes.conteudo = obterTexto(interaction, 'conteudo');
+
+    if (!alteracoes.conteudo) {
+      await responder(interaction, 'O texto não pode ficar vazio.');
+      return;
+    }
+  }
+
+  if (elemento.tipo === 'imagem') {
+    const url = obterTexto(interaction, 'url');
+
+    if (!validarUrl(url) || !url) {
+      await responder(interaction, 'Informe uma URL válida.');
+      return;
+    }
+
+    alteracoes.url = url;
+  }
+
+  if (elemento.tipo === 'botao') {
+    const texto = obterTexto(interaction, 'texto');
+    const url = obterTexto(interaction, 'url');
+    const emoji = obterTexto(interaction, 'emoji');
+
+    if (!texto || !url || !validarUrl(url)) {
+      await responder(interaction, 'Texto ou URL inválidos.');
+      return;
+    }
+
+    alteracoes = { texto, url, emoji: emoji || null };
+  }
+
+  if (elemento.tipo === 'botao_acao') {
+    const texto = obterTexto(interaction, 'texto');
+    const emoji = obterTexto(interaction, 'emoji');
+
+    if (!texto || !validarAcaoInterna(elemento.acao)) {
+      await responder(interaction, 'Dados do botão inválidos.');
+      return;
+    }
+
+    alteracoes = { texto, emoji: emoji || null };
+  }
+
+  if (elemento.tipo === 'galeria') {
+    const imagens = obterTexto(interaction, 'urls')
+      .split(/\r?\n/)
+      .map(url => url.trim())
+      .filter(Boolean);
+
+    if (
+      !imagens.length ||
+      imagens.length > 10 ||
+      imagens.some(url => !validarUrl(url))
+    ) {
+      await responder(interaction, 'Informe de 1 a 10 URLs válidas.');
+      return;
+    }
+
+    alteracoes.imagens = imagens;
+  }
+
+  await editarElementoPainel(
+    configuracao,
+    elementoId,
+    alteracoes
+  );
+
+  await responder(interaction, 'Elemento atualizado com sucesso.');
+}
+
+async function processarBotaoEditor(interaction) {
+  const id = interaction.customId;
+
+  if (id === 'painel_editor:adicionar_texto') {
+    await abrirModalAdicionarTexto(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:adicionar_imagem') {
+    await abrirModalAdicionarImagem(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:adicionar_galeria') {
+    await abrirModalAdicionarGaleria(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:adicionar_botao') {
+    await abrirModalAdicionarBotao(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:adicionar_acao') {
+    await abrirModalAdicionarAcao(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:aparencia') {
+    await abrirModalAparencia(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:autor') {
+    await abrirModalAutor(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:rodape') {
+    await abrirModalRodape(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:organizacao') {
+    await abrirModalOrganizacao(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:formato') {
+    await abrirModalFormato(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:gerenciar') {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    await abrirGerenciador(interaction, configuracao);
+    return true;
+  }
+
+  if (id === 'painel_editor:preview') {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    const visualizacao = renderizarPainel(configuracao);
+
+    await interaction.reply({
+      ...visualizacao,
+      flags: visualizacao.flags
+        ? visualizacao.flags | MessageFlags.Ephemeral
+        : MessageFlags.Ephemeral
+    });
+
+    return true;
+  }
+
+  if (id === 'painel_editor:salvar') {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    await salvarRascunhoPainel(configuracao);
+    await responder(interaction, 'Rascunho salvo com sucesso.');
+    return true;
+  }
+
+  if (id === 'painel_editor:publicar' || id === 'painel_editor:carregar') {
+    await responder(
+      interaction,
+      'Essa etapa será conectada ao sistema de publicação e edição de painéis.'
+    );
+    return true;
+  }
+
+  const editar = id.match(/^painel_editor:editar:(.+)$/);
+
+  if (editar) {
+    await processarModalEdicao(interaction, editar[1]);
+    return true;
+  }
+
+  const remover = id.match(/^painel_editor:remover:(.+)$/);
+
+  if (remover) {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    await removerElementoPainel(configuracao, remover[1]);
+    await responder(interaction, 'Elemento removido.');
+    return true;
+  }
+
+  const alternar = id.match(/^painel_editor:alternar:(.+)$/);
+
+  if (alternar) {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    const elemento = configuracao.elementos.find(
+      item => item.id === alternar[1]
+    );
+
+    if (!elemento) {
+      await responder(interaction, 'Elemento não encontrado.');
+      return true;
+    }
+
+    await editarElementoPainel(configuracao, elemento.id, {
+      ativo: elemento.ativo === false
+    });
+
+    await responder(
+      interaction,
+      elemento.ativo === false
+        ? 'Elemento ativado.'
+        : 'Elemento desativado.'
+    );
+
+    return true;
+  }
+
+  const tamanho = id.match(
+    /^painel_editor:tamanho:(.+):(grande|pequeno)$/
+  );
+
+  if (tamanho) {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    await editarElementoPainel(configuracao, tamanho[1], {
+      tamanho: tamanho[2]
+    });
+
+    await responder(interaction, 'Tamanho do separador atualizado.');
+    return true;
+  }
+
+  const mover = id.match(
+    /^painel_editor:mover:(.+):(cima|baixo)$/
+  );
+
+  if (mover) {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    const elementos = [...configuracao.elementos];
+    const indice = elementos.findIndex(item => item.id === mover[1]);
+
+    if (indice === -1) {
+      await responder(interaction, 'Elemento não encontrado.');
+      return true;
+    }
+
+    const destino = mover[2] === 'cima' ? indice - 1 : indice + 1;
+
+    if (destino < 0 || destino >= elementos.length) {
+      await responder(interaction, 'Esse elemento não pode ser movido nessa direção.');
+      return true;
+    }
+
+    [elementos[indice], elementos[destino]] =
+      [elementos[destino], elementos[indice]];
+
+    await reorganizarElementosPainel(
+      configuracao,
+      elementos.map(item => item.id)
+    );
+
+    await responder(interaction, 'Ordem dos elementos atualizada.');
+    return true;
+  }
+
+  return false;
+}
+
+async function processarSelectEditor(interaction) {
+  if (interaction.customId === 'painel_editor:selecionar_elemento') {
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    await abrirAcoesElemento(
+      interaction,
+      configuracao,
+      interaction.values[0]
+    );
+
+    return true;
+  }
+
+  if (interaction.customId === 'painel_editor:escolher_acao') {
+    await abrirModalTextoAcao(
+      interaction,
+      interaction.values[0]
+    );
+
+    return true;
+  }
+
+  if (interaction.customId === 'painel_editor:escolher_formato') {
+    const formato = interaction.values[0];
+
+    if (!['embed', 'container'].includes(formato)) {
+      await responder(interaction, 'Formato inválido.');
+      return true;
+    }
+
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    await salvarRascunhoPainel({
+      ...configuracao,
+      formato
+    });
+
+    await responder(interaction, `Formato alterado para ${formato}.`);
+    return true;
+  }
+
+  return false;
+}
+
+async function processarModalEditor(interaction) {
+  const id = interaction.customId;
+
+  if (id === 'painel_editor:salvar_texto') {
+    await salvarTexto(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:salvar_imagem') {
+    await salvarImagem(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:salvar_botao') {
+    await salvarBotao(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:salvar_galeria') {
+    await salvarGaleria(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:salvar_aparencia') {
+    await salvarAparencia(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:salvar_autor') {
+    await salvarAutor(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:salvar_rodape') {
+    await salvarRodape(interaction);
+    return true;
+  }
+
+  if (id === 'painel_editor:salvar_organizacao') {
+    await salvarOrganizacao(interaction);
+    return true;
+  }
+
+  const acao = id.match(/^painel_editor:salvar_acao:(.+)$/);
+
+  if (acao) {
+    await salvarAcaoInterna(interaction, acao[1]);
+    return true;
+  }
+
+  const edicao = id.match(/^painel_editor:salvar_edicao:(.+)$/);
+
+  if (edicao) {
+    await salvarEdicaoElemento(interaction, edicao[1]);
+    return true;
+  }
+
+  return false;
+}
+
+export async function processarInteracaoPainel(interaction) {
+  if (!interaction.guild || interaction.user.id !== config.ownerId) {
+    if (interaction.customId?.startsWith('painel_editor:')) {
+      await responder(interaction, 'Você não tem autorização para editar painéis.');
+      return true;
+    }
+
+    return false;
+  }
+
+  if (interaction.customId?.startsWith('painel_editor:')) {
+    if (interaction.isButton()) {
+      return processarBotaoEditor(interaction);
+    }
+
+    if (interaction.isStringSelectMenu()) {
+      return processarSelectEditor(interaction);
+    }
+
+    if (interaction.isModalSubmit()) {
+      return processarModalEditor(interaction);
+    }
+  }
+
+  return false;
+}
