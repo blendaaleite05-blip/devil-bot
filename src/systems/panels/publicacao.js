@@ -420,3 +420,228 @@ async function carregarPainelPorLink(interaction, namespace, link) {
     mensagem
   };
 }
+async function publicarNoCanal(
+  interaction,
+  namespace,
+  canal
+) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id,
+    namespace
+  );
+
+  if (!configuracao.elementos?.length) {
+    throw new Error('Adicione pelo menos um elemento antes de publicar.');
+  }
+
+  const membroBot = await obterMembroBot(interaction.guild);
+
+  await verificarPermissoes(canal, membroBot);
+
+  const conteudo = renderizarPainel(configuracao);
+  const publicacaoAnterior = configuracao.publicacao;
+
+  let mensagem;
+
+  if (
+    publicacaoAnterior?.publicado &&
+    publicacaoAnterior.guildId === interaction.guildId &&
+    publicacaoAnterior.canalId === canal.id &&
+    publicacaoAnterior.mensagemId
+  ) {
+    try {
+      mensagem = await canal.messages.fetch(
+        publicacaoAnterior.mensagemId
+      );
+
+      if (mensagem.author.id !== membroBot.id) {
+        throw new Error(
+          'A mensagem registrada não pertence ao bot.'
+        );
+      }
+
+      await mensagem.edit(conteudo);
+    } catch (erro) {
+      if (erro.code !== 10008) throw erro;
+      mensagem = await canal.send(conteudo);
+    }
+  } else {
+    mensagem = await canal.send(conteudo);
+  }
+
+  configuracao.publicacao = {
+    publicado: true,
+    guildId: interaction.guildId,
+    canalId: canal.id,
+    mensagemId: mensagem.id,
+    linkMensagem: mensagem.url
+  };
+
+  await salvarRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id,
+    configuracao
+  );
+
+  return mensagem;
+}
+
+export async function processarInteracaoPublicacao(interaction) {
+  if (!interaction.guild || interaction.user.id !== config.ownerId) {
+    return responder(
+      interaction,
+      'Somente a proprietária pode usar essa função.'
+    );
+  }
+
+  const namespace = obterNamespace(interaction.customId);
+  const prefixo = obterPrefixo(namespace);
+  const prefixoPublicacao = obterPrefixoPublicacao(namespace);
+
+  try {
+    if (interaction.customId === `${prefixo}:publicar`) {
+      if (namespace === 'vip') {
+        const configuracao = await obterRascunhoPainel(
+          interaction.guildId,
+          interaction.user.id,
+          'vip'
+        );
+
+        if (!configuracao.elementos?.length) {
+          throw new Error(
+            'Adicione pelo menos um elemento antes de salvar o modelo.'
+          );
+        }
+
+        await salvarModeloPainelVIP(
+          interaction.guildId,
+          configuracao
+        );
+
+        return responder(
+          interaction,
+          'Modelo do painel VIP salvo! As próximas vezes que alguém usar `d!vip`, o painel seguirá essa personalização.'
+        );
+      }
+
+      const menu = new ChannelSelectMenuBuilder()
+        .setCustomId(`${prefixoPublicacao}:canal`)
+        .setPlaceholder('Selecione o canal de publicação')
+        .setChannelTypes(
+          ChannelType.GuildText,
+          ChannelType.GuildAnnouncement
+        );
+
+      return interaction.reply({
+        content: 'Onde deseja publicar ou atualizar este painel?',
+        components: [
+          new ActionRowBuilder().addComponents(menu)
+        ],
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    if (interaction.customId === `${prefixo}:carregar`) {
+      const modal = new ModalBuilder()
+        .setCustomId(`${prefixoPublicacao}:modal_carregar`)
+        .setTitle('Carregar painel publicado');
+
+      const campo = new TextInputBuilder()
+        .setCustomId('link')
+        .setLabel('Link da mensagem do painel')
+        .setPlaceholder('https://discord.com/channels/...')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setMaxLength(200);
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(campo)
+      );
+
+      return interaction.showModal(modal);
+    }
+
+    if (
+      interaction.customId ===
+      `${prefixoPublicacao}:modal_carregar`
+    ) {
+      await interaction.deferReply({
+        flags: MessageFlags.Ephemeral
+      });
+
+      const link = interaction.fields.getTextInputValue('link');
+
+      const resultado = await carregarPainelPorLink(
+        interaction,
+        namespace,
+        link
+      );
+
+      return interaction.editReply({
+        content:
+          `Painel carregado com sucesso!\n` +
+          `Formato: **${resultado.configuracao.formato}**\n` +
+          `Canal: <#${resultado.mensagem.channelId}>\n` +
+          'Agora você pode editar e salvar novamente.'
+      });
+    }
+
+    if (
+      interaction.customId ===
+      `${prefixoPublicacao}:canal`
+    ) {
+      const canalId = interaction.values?.[0];
+
+      if (!canalId) {
+        return responder(interaction, 'Selecione um canal válido.');
+      }
+
+      await interaction.deferReply({
+        flags: MessageFlags.Ephemeral
+      });
+
+      const canal = await interaction.guild.channels.fetch(canalId);
+
+      if (
+        !canal ||
+        !canal.isTextBased() ||
+        !canal.messages
+      ) {
+        return interaction.editReply({
+          content:
+            'O canal selecionado não é compatível com publicação.'
+        });
+      }
+
+      const mensagem = await publicarNoCanal(
+        interaction,
+        namespace,
+        canal
+      );
+
+      return interaction.editReply({
+        content:
+          `Painel publicado/atualizado com sucesso!\n` +
+          `Canal: <#${canal.id}>\n` +
+          `[Abrir publicação](${mensagem.url})`
+      });
+    }
+  } catch (erro) {
+    console.error('[PAINÉIS] Erro na publicação:', erro);
+
+    const mensagem = erro.message ||
+      'Não foi possível concluir essa operação.';
+
+    if (interaction.deferred || interaction.replied) {
+      return interaction.editReply({
+        content: `Não foi possível concluir: ${mensagem}`
+      }).catch(() => null);
+    }
+
+    return responder(
+      interaction,
+      `Não foi possível concluir: ${mensagem}`
+    );
+  }
+}
