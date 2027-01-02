@@ -19,7 +19,14 @@ function converterCor(cor) {
   return 0x8B1E3F;
 }
 
-export function criarInterfacePainel(configuracao) {
+export function criarInterfacePainel(
+  configuracao,
+  namespace = 'principal'
+) {
+  const prefixo = namespace === 'vip'
+    ? 'painel_editor_vip'
+    : 'painel_editor';
+
   const formato = configuracao.formato === 'container'
     ? 'Container V2'
     : 'Embed tradicional';
@@ -30,17 +37,29 @@ export function criarInterfacePainel(configuracao) {
 
   const embed = new EmbedBuilder()
     .setColor(converterCor(configuracao.aparencia?.cor))
-    .setTitle('DIABAS — Criador universal de painéis')
+    .setTitle(
+      namespace === 'vip'
+        ? 'DIABAS — Editor do painel VIP'
+        : 'DIABAS — Criador universal de painéis'
+    )
     .setDescription(
-      'Monte painéis para qualquer finalidade do servidor.\n\n' +
-      '**CONTEÚDO**\n' +
-      'Adicione textos, imagens, galerias, separadores e botões.\n\n' +
-      '**APARÊNCIA**\n' +
-      'Personalize título, descrição, cor, banner, thumbnail, autor e rodapé.\n\n' +
-      '**ORGANIZAÇÃO**\n' +
-      'Edite, remova e reorganize os elementos do painel.\n\n' +
-      '**PUBLICAÇÃO**\n' +
-      'Visualize o resultado, escolha o canal e publique. Também é possível carregar um painel já publicado para atualizá-lo.'
+      namespace === 'vip'
+        ? 'Personalize o modelo utilizado pelos membros VIP.\n\n' +
+          '**CONTEÚDO**\n' +
+          'Edite textos, imagens, botões e ações internas.\n\n' +
+          '**APARÊNCIA**\n' +
+          'Personalize título, descrição, cor, banner e rodapé.\n\n' +
+          '**PUBLICAÇÃO**\n' +
+          'Publique o modelo que será utilizado pelos membros VIP.'
+        : 'Monte painéis para qualquer finalidade do servidor.\n\n' +
+          '**CONTEÚDO**\n' +
+          'Adicione textos, imagens, galerias, separadores e botões.\n\n' +
+          '**APARÊNCIA**\n' +
+          'Personalize título, descrição, cor, banner, thumbnail, autor e rodapé.\n\n' +
+          '**ORGANIZAÇÃO**\n' +
+          'Edite, remova e reorganize os elementos do painel.\n\n' +
+          '**PUBLICAÇÃO**\n' +
+          'Visualize o resultado, escolha o canal e publique. Também é possível carregar um painel já publicado para atualizá-lo.'
     )
     .addFields(
       {
@@ -62,39 +81,41 @@ export function criarInterfacePainel(configuracao) {
       }
     )
     .setFooter({
-      text: 'DEVIL BOT • Editor universal'
+      text: namespace === 'vip'
+        ? 'DEVIL BOT • Modelo VIP'
+        : 'DEVIL BOT • Editor universal'
     });
 
   const linha1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('painel_editor:adicionar_texto')
+      .setCustomId(`${prefixo}:adicionar_texto`)
       .setLabel('Adicionar texto')
       .setStyle(ButtonStyle.Primary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:adicionar_imagem')
+      .setCustomId(`${prefixo}:adicionar_imagem`)
       .setLabel('Adicionar imagem')
       .setStyle(ButtonStyle.Secondary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:adicionar_galeria')
+      .setCustomId(`${prefixo}:adicionar_galeria`)
       .setLabel('Galeria')
       .setStyle(ButtonStyle.Secondary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:adicionar_separador')
+      .setCustomId(`${prefixo}:adicionar_separador`)
       .setLabel('Separador')
       .setStyle(ButtonStyle.Secondary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:adicionar_botao')
+      .setCustomId(`${prefixo}:adicionar_botao`)
       .setLabel('Adicionar botão')
       .setStyle(ButtonStyle.Secondary)
   );
 
   const linha2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('painel_editor:adicionar_acao')
+      .setCustomId(`${prefixo}:adicionar_acao`)
       .setLabel('Ação interna')
       .setEmoji('⚙️')
       .setStyle(ButtonStyle.Primary)
@@ -102,54 +123,54 @@ export function criarInterfacePainel(configuracao) {
 
   const linha3 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('painel_editor:aparencia')
+      .setCustomId(`${prefixo}:aparencia`)
       .setLabel('Aparência')
       .setStyle(ButtonStyle.Secondary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:autor')
+      .setCustomId(`${prefixo}:autor`)
       .setLabel('Autor')
       .setStyle(ButtonStyle.Secondary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:rodape')
+      .setCustomId(`${prefixo}:rodape`)
       .setLabel('Rodapé')
       .setStyle(ButtonStyle.Secondary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:organizacao')
+      .setCustomId(`${prefixo}:organizacao`)
       .setLabel('Organização')
       .setStyle(ButtonStyle.Secondary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:formato')
+      .setCustomId(`${prefixo}:formato`)
       .setLabel('Formato')
       .setStyle(ButtonStyle.Secondary)
   );
 
   const linha4 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('painel_editor:gerenciar')
+      .setCustomId(`${prefixo}:gerenciar`)
       .setLabel('Gerenciar elementos')
       .setStyle(ButtonStyle.Primary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:preview')
+      .setCustomId(`${prefixo}:preview`)
       .setLabel('Pré-visualizar')
       .setStyle(ButtonStyle.Success),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:publicar')
+      .setCustomId(`${prefixo}:publicar`)
       .setLabel('Publicar / Atualizar')
       .setStyle(ButtonStyle.Success),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:carregar')
+      .setCustomId(`${prefixo}:carregar`)
       .setLabel('Carregar painel')
       .setStyle(ButtonStyle.Secondary),
 
     new ButtonBuilder()
-      .setCustomId('painel_editor:salvar')
+      .setCustomId(`${prefixo}:salvar`)
       .setLabel('Salvar rascunho')
       .setStyle(ButtonStyle.Secondary)
   );
