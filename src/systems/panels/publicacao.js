@@ -488,3 +488,52 @@ function identificarAcaoPublicacao(customId) {
 
   return null;
 }
+export async function processarInteracaoPublicacao(interaction) {
+  const acao = identificarAcaoPublicacao(interaction.customId);
+
+  if (!acao) return false;
+
+  if (!interaction.guild || interaction.user.id !== config.ownerId) {
+    await responder(
+      interaction,
+      'Somente a proprietária pode realizar essa ação.'
+    );
+
+    return true;
+  }
+
+  const namespace = obterNamespace(interaction);
+
+  try {
+    if (acao === 'publicar') {
+      await abrirSelecaoPublicacao(interaction, namespace);
+      return true;
+    }
+
+    if (acao === 'carregar') {
+      await abrirModalCarregar(interaction, namespace);
+      return true;
+    }
+
+    if (acao === 'selecionar_canal') {
+      await processarSelecaoCanal(interaction, namespace);
+      return true;
+    }
+
+    if (acao === 'modal_carregar') {
+      await carregarMensagemExistente(interaction, namespace);
+      return true;
+    }
+
+    return false;
+  } catch (erro) {
+    console.error('[PAINEL] Erro na publicação:', erro);
+
+    await responder(
+      interaction,
+      erro.message || 'Ocorreu um erro ao processar o painel.'
+    );
+
+    return true;
+  }
+}
