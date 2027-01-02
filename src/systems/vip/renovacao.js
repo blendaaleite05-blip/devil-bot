@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -71,12 +72,10 @@ async function concederVIPPeloPainel(interaction, partes) {
 
   await interaction.deferUpdate();
 
-  let vipCriado = null;
-
   try {
     const membro = await interaction.guild.members.fetch(usuarioId);
 
-    vipCriado = await concederVIP({
+    const vipCriado = await concederVIP({
       guildId: interaction.guild.id,
       usuarioId: membro.id,
       tipo,
@@ -162,8 +161,9 @@ async function renovarVIP(interaction, vip) {
   const resultado = await banco.query(
     `UPDATE devil_vips
      SET
-       expira_em = expira_em + INTERVAL '30 days',
+       expira_em = GREATEST(expira_em, NOW()) + INTERVAL '30 days',
        aviso_expiracao_em = NULL,
+       renovado_em = NOW(),
        atualizado_em = NOW()
      WHERE id = $1
        AND guild_id = $2
@@ -179,10 +179,12 @@ async function renovarVIP(interaction, vip) {
   );
 
   if (!resultado.rows[0]) {
-    return interaction.reply({
+    await interaction.reply({
       content: 'Não foi possível renovar. Esse VIP não está mais ativo.',
       ephemeral: true
     });
+
+    return;
   }
 
   await registrarHistorico({
@@ -197,7 +199,7 @@ async function renovarVIP(interaction, vip) {
 
   const botoes = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId(`vip:renovar:${vip.id}`)
+      .setCustomId(`vip:renovado:${vip.id}`)
       .setLabel('Renovado')
       .setStyle(ButtonStyle.Success)
       .setDisabled(true),
