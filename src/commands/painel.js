@@ -1,12 +1,18 @@
+
 import { config } from '../config/ambiente.js';
 
 import {
-  obterRascunhoPainel
+  obterRascunhoPainel,
+  salvarRascunhoPainel
 } from '../systems/panels/index.js';
 
 import {
   criarInterfacePainel
 } from '../systems/panels/interface.js';
+
+import {
+  obterModeloPainelVIP
+} from '../systems/vip/painel.js';
 
 export const nome = 'painel';
 
@@ -27,11 +33,28 @@ export async function executar(message, argumentos = []) {
     const modoVIP = argumentos[0]?.toLowerCase() === 'vip';
     const namespace = modoVIP ? 'vip' : 'principal';
 
-    const configuracao = await obterRascunhoPainel(
+    let configuracao = await obterRascunhoPainel(
       message.guild.id,
       message.author.id,
       namespace
     );
+
+    if (
+      modoVIP &&
+      configuracao.elementos.length === 0 &&
+      !configuracao.aparencia.titulo
+    ) {
+      const modeloVIP = await obterModeloPainelVIP(
+        message.guild.id
+      );
+
+      configuracao = await salvarRascunhoPainel({
+        ...modeloVIP,
+        guildId: message.guild.id,
+        ownerId: message.author.id,
+        namespace: 'vip'
+      });
+    }
 
     const interfacePainel = criarInterfacePainel(
       configuracao,
