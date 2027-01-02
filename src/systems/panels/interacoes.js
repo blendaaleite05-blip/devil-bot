@@ -224,3 +224,226 @@ async function abrirAcoesElemento(interaction, configuracao, id) {
     flags: MessageFlags.Ephemeral
   });
 }
+
+async function abrirModalAdicionarAcao(interaction) {
+  const seletor = new StringSelectMenuBuilder()
+    .setCustomId('painel_editor:escolher_acao')
+    .setPlaceholder('Escolha a ação do botão')
+    .setMinValues(1)
+    .setMaxValues(1)
+    .addOptions([
+      {
+        label: 'Criar cargo de amigos',
+        value: 'vip:gerenciar:cargo'
+      },
+      {
+        label: 'Criar call VIP',
+        value: 'vip:gerenciar:call'
+      },
+      {
+        label: 'Adicionar emoji ao cargo',
+        value: 'vip:gerenciar:emoji'
+      },
+      {
+        label: 'Definir cor do cargo',
+        value: 'vip:gerenciar:cor'
+      },
+      {
+        label: 'Renomear cargo',
+        value: 'vip:gerenciar:renomear:cargo'
+      },
+      {
+        label: 'Renomear call',
+        value: 'vip:gerenciar:renomear:call'
+      },
+      {
+        label: 'Alterar limite da call',
+        value: 'vip:gerenciar:limite'
+      },
+      {
+        label: 'Privar call',
+        value: 'vip:gerenciar:privar'
+      },
+      {
+        label: 'Desprivar call',
+        value: 'vip:gerenciar:desprivar'
+      },
+      {
+        label: 'Ocultar call',
+        value: 'vip:gerenciar:ocultar'
+      },
+      {
+        label: 'Mostrar call',
+        value: 'vip:gerenciar:mostrar'
+      }
+    ]);
+
+  await interaction.reply({
+    content:
+      '**Ação interna**\n' +
+      'Escolha o que o botão deverá executar quando alguém clicar:',
+    components: [
+      new ActionRowBuilder().addComponents(seletor)
+    ],
+    flags: MessageFlags.Ephemeral
+  });
+}
+
+async function abrirModalTextoAcao(interaction, acao) {
+  if (!validarAcaoInterna(acao)) {
+    await responder(interaction, 'Essa ação não é permitida.');
+    return;
+  }
+
+  const modal = new ModalBuilder()
+    .setCustomId(`painel_editor:salvar_acao:${acao}`)
+    .setTitle('Configurar botão de ação');
+
+  modal.addComponents(
+    campo(
+      'texto',
+      'Texto exibido no botão',
+      '',
+      TextInputStyle.Short,
+      80,
+      true
+    ),
+    campo(
+      'emoji',
+      'Emoji do botão (opcional)',
+      '',
+      TextInputStyle.Short,
+      100,
+      false
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function salvarAcaoInterna(interaction, acao) {
+  if (!validarAcaoInterna(acao)) {
+    await responder(interaction, 'Essa ação não é permitida.');
+    return;
+  }
+
+  const texto = obterTexto(interaction, 'texto');
+  const emoji = obterTexto(interaction, 'emoji');
+
+  if (!texto) {
+    await responder(interaction, 'Informe o texto do botão.');
+    return;
+  }
+
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const dados = {
+    texto,
+    acao
+  };
+
+  if (emoji) {
+    dados.emoji = emoji;
+  }
+
+  await adicionarElementoPainel(
+    configuracao,
+    'botao_acao',
+    dados
+  );
+
+  await responder(
+    interaction,
+    'Botão de ação interna adicionado ao painel.'
+  );
+}
+
+async function abrirModalAdicionarTexto(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_editor:salvar_texto')
+    .setTitle('Adicionar texto');
+
+  modal.addComponents(
+    campo(
+      'conteudo',
+      'Conteúdo do texto',
+      '',
+      TextInputStyle.Paragraph,
+      4000,
+      true
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAdicionarImagem(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_editor:salvar_imagem')
+    .setTitle('Adicionar imagem');
+
+  modal.addComponents(
+    campo(
+      'url',
+      'Endereço da imagem',
+      '',
+      TextInputStyle.Short,
+      1000,
+      true
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAdicionarBotao(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_editor:salvar_botao')
+    .setTitle('Adicionar botão com link');
+
+  modal.addComponents(
+    campo('texto', 'Texto do botão', '', TextInputStyle.Short, 80, true),
+    campo('url', 'Link do botão', '', TextInputStyle.Short, 1000, true),
+    campo('emoji', 'Emoji (opcional)', '', TextInputStyle.Short, 100, false)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAdicionarGaleria(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_editor:salvar_galeria')
+    .setTitle('Adicionar galeria');
+
+  modal.addComponents(
+    campo(
+      'urls',
+      'Links das imagens separados por linha',
+      '',
+      TextInputStyle.Paragraph,
+      4000,
+      true
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalAparencia(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_editor:salvar_aparencia')
+    .setTitle('Aparência do painel');
+
+  modal.addComponents(
+    campo('cor', 'Cor hexadecimal', '', TextInputStyle.Short, 7, false),
+    campo('titulo', 'Título do painel', '', TextInputStyle.Short, 256, false),
+    campo('descricao', 'Descrição', '', TextInputStyle.Paragraph, 4000, false),
+    campo('banner', 'URL do banner', '', TextInputStyle.Short, 1000, false),
+    campo('miniatura', 'URL da miniatura', '', TextInputStyle.Short, 1000, false)
+  );
+
+  await interaction.showModal(modal);
+}
