@@ -624,3 +624,31 @@ export async function processarInteracaoPublicacao(interaction) {
     return true;
   }
 }
+function identificarAcaoPublicacao(customId, namespace) {
+  const editor = prefixoEditor(namespace);
+  const publicacao = prefixo(namespace);
+
+  if (
+    customId === `${editor}:publicar` ||
+    customId === `${publicacao}:publicar`
+  ) {
+    return 'publicar';
+  }
+
+  if (
+    customId === `${editor}:carregar` ||
+    customId === `${publicacao}:carregar`
+  ) {
+    return 'carregar';
+  }
+
+  if (customId === `${publicacao}:modal:carregar`) {
+    return 'modal_carregar';
+  }
+
+  if (customId === `${publicacao}:canal:publicar`) {
+    return 'publicar';
+  }
+
+  return null;
+}
