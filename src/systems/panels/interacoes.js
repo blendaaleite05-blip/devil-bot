@@ -447,3 +447,289 @@ async function abrirModalAparencia(interaction) {
 
   await interaction.showModal(modal);
 }
+
+async function abrirModalAutor(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_editor:salvar_autor')
+    .setTitle('Configurar autor');
+
+  modal.addComponents(
+    campo('nome', 'Nome do autor', '', TextInputStyle.Short, 256, false),
+    campo('icone', 'URL do ícone', '', TextInputStyle.Short, 1000, false)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalRodape(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_editor:salvar_rodape')
+    .setTitle('Configurar rodapé');
+
+  modal.addComponents(
+    campo('texto', 'Texto do rodapé', '', TextInputStyle.Short, 2048, false),
+    campo('icone', 'URL do ícone', '', TextInputStyle.Short, 1000, false)
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalOrganizacao(interaction) {
+  const modal = new ModalBuilder()
+    .setCustomId('painel_editor:salvar_organizacao')
+    .setTitle('Organização do painel');
+
+  modal.addComponents(
+    campo(
+      'separador',
+      'Separador: grande, pequeno ou nenhum',
+      'grande',
+      TextInputStyle.Short,
+      20,
+      true
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function abrirModalFormato(interaction) {
+  const seletor = new StringSelectMenuBuilder()
+    .setCustomId('painel_editor:escolher_formato')
+    .setPlaceholder('Escolha o formato')
+    .addOptions([
+      {
+        label: 'Container V2',
+        value: 'container',
+        description: 'Painel moderno com blocos e componentes.'
+      },
+      {
+        label: 'Embed tradicional',
+        value: 'embed',
+        description: 'Painel no formato clássico do Discord.'
+      }
+    ]);
+
+  await interaction.reply({
+    content: 'Escolha o formato do painel:',
+    components: [
+      new ActionRowBuilder().addComponents(seletor)
+    ],
+    flags: MessageFlags.Ephemeral
+  });
+}
+
+async function salvarTexto(interaction) {
+  const conteudo = obterTexto(interaction, 'conteudo');
+
+  if (!conteudo) {
+    await responder(interaction, 'O texto não pode ficar vazio.');
+    return;
+  }
+
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  await adicionarElementoPainel(configuracao, 'texto', {
+    conteudo
+  });
+
+  await responder(interaction, 'Texto adicionado ao painel.');
+}
+
+async function salvarImagem(interaction) {
+  const url = obterTexto(interaction, 'url');
+
+  if (!validarUrl(url) || !url) {
+    await responder(interaction, 'Informe uma URL válida para a imagem.');
+    return;
+  }
+
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  await adicionarElementoPainel(configuracao, 'imagem', { url });
+
+  await responder(interaction, 'Imagem adicionada ao painel.');
+}
+
+async function salvarBotao(interaction) {
+  const texto = obterTexto(interaction, 'texto');
+  const url = obterTexto(interaction, 'url');
+  const emoji = obterTexto(interaction, 'emoji');
+
+  if (!texto || !validarUrl(url) || !url) {
+    await responder(
+      interaction,
+      'Informe um texto e uma URL válida para o botão.'
+    );
+    return;
+  }
+
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const dados = { texto, url };
+
+  if (emoji) dados.emoji = emoji;
+
+  await adicionarElementoPainel(configuracao, 'botao', dados);
+
+  await responder(interaction, 'Botão com link adicionado.');
+}
+
+async function salvarGaleria(interaction) {
+  const urls = obterTexto(interaction, 'urls')
+    .split(/\r?\n/)
+    .map(url => url.trim())
+    .filter(Boolean);
+
+  if (!urls.length || urls.length > 10 || urls.some(url => !validarUrl(url))) {
+    await responder(
+      interaction,
+      'Informe de 1 a 10 URLs válidas, uma por linha.'
+    );
+    return;
+  }
+
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  await adicionarElementoPainel(configuracao, 'galeria', {
+    imagens: urls
+  });
+
+  await responder(interaction, 'Galeria adicionada ao painel.');
+}
+
+async function salvarAparencia(interaction) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const cor = obterTexto(interaction, 'cor');
+  const titulo = obterTexto(interaction, 'titulo');
+  const descricao = obterTexto(interaction, 'descricao');
+  const banner = obterTexto(interaction, 'banner');
+  const miniatura = obterTexto(interaction, 'miniatura');
+
+  if (cor && !/^#[0-9a-fA-F]{6}$/.test(cor)) {
+    await responder(interaction, 'A cor deve estar no formato #8B1E3F.');
+    return;
+  }
+
+  if ((banner && !validarUrl(banner)) || (miniatura && !validarUrl(miniatura))) {
+    await responder(interaction, 'Uma das URLs informadas é inválida.');
+    return;
+  }
+
+  const aparencia = {
+    ...configuracao.aparencia,
+    ...(cor ? { cor } : {}),
+    ...(titulo ? { titulo } : {}),
+    ...(descricao ? { descricao } : {}),
+    ...(banner ? { banner } : {}),
+    ...(miniatura ? { thumbnail: miniatura } : {})
+  };
+
+  await salvarRascunhoPainel({
+    ...configuracao,
+    aparencia
+  });
+
+  await responder(interaction, 'Aparência atualizada.');
+}
+
+async function salvarAutor(interaction) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const nome = obterTexto(interaction, 'nome');
+  const icone = obterTexto(interaction, 'icone');
+
+  if (icone && !validarUrl(icone)) {
+    await responder(interaction, 'A URL do ícone é inválida.');
+    return;
+  }
+
+  await salvarRascunhoPainel({
+    ...configuracao,
+    aparencia: {
+      ...configuracao.aparencia,
+      autor: {
+        ativo: Boolean(nome),
+        nome,
+        icone: icone || null
+      }
+    }
+  });
+
+  await responder(interaction, 'Autor atualizado.');
+}
+
+async function salvarRodape(interaction) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const texto = obterTexto(interaction, 'texto');
+  const icone = obterTexto(interaction, 'icone');
+
+  if (icone && !validarUrl(icone)) {
+    await responder(interaction, 'A URL do ícone é inválida.');
+    return;
+  }
+
+  await salvarRascunhoPainel({
+    ...configuracao,
+    aparencia: {
+      ...configuracao.aparencia,
+      rodape: {
+        ativo: Boolean(texto),
+        texto,
+        icone: icone || null
+      }
+    }
+  });
+
+  await responder(interaction, 'Rodapé atualizado.');
+}
+
+async function salvarOrganizacao(interaction) {
+  const configuracao = await obterRascunhoPainel(
+    interaction.guildId,
+    interaction.user.id
+  );
+
+  const separador = obterTexto(interaction, 'separador').toLowerCase();
+
+  if (!['grande', 'pequeno', 'nenhum'].includes(separador)) {
+    await responder(
+      interaction,
+      'Escolha grande, pequeno ou nenhum.'
+    );
+    return;
+  }
+
+  await salvarRascunhoPainel({
+    ...configuracao,
+    organizacao: {
+      separadorGrande: separador === 'grande',
+      separadorPequeno: separador === 'pequeno'
+    }
+  });
+
+  await responder(interaction, 'Organização atualizada.');
+}
