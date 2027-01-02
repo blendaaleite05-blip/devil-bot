@@ -170,3 +170,228 @@ export async function criarCargoAmigos(guild, membro) {
 
   return cargo;
 }
+
+export async function criarCallVIP(guild, membro) {
+  const vip = await obterRecursosDoVIP(guild, membro);
+
+  if (vip.canal_voz_id) {
+    const canalExistente = await guild.channels
+      .fetch(vip.canal_voz_id)
+      .catch(() => null);
+
+    if (canalExistente) {
+      throw new Error('Você já possui uma call VIP.');
+    }
+  }
+
+  const cargoPrincipal = await obterCargoPrincipalVIP(guild);
+
+  const permissoes = [
+    {
+      id: guild.roles.everyone.id,
+      deny: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.Connect
+      ]
+    },
+    {
+      id: membro.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.Connect,
+        PermissionFlagsBits.Speak,
+        PermissionFlagsBits.Stream,
+        PermissionFlagsBits.ManageChannels
+      ]
+    },
+    {
+      id: cargoPrincipal.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.Connect
+      ]
+    }
+  ];
+
+  if (vip.cargo_amigos_id) {
+    const cargoAmigos = await guild.roles
+      .fetch(vip.cargo_amigos_id)
+      .catch(() => null);
+
+    if (cargoAmigos) {
+      permissoes.push({
+        id: cargoAmigos.id,
+        allow: permissoesDeAcessoVIP()
+      });
+    }
+  }
+
+  const canal = await guild.channels.create({
+    name: `call-${membro.displayName}`
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 90) || 'call-vip',
+
+    type: ChannelType.GuildVoice,
+
+    permissionOverwrites: permissoes,
+
+    reason: `Call exclusiva do VIP ${membro.user.tag}`
+  });
+
+  try {
+    await atualizarRecursosVIP({
+      guildId: guild.id,
+      usuarioId: membro.id,
+      canalVozId: canal.id
+    });
+  } catch (erro) {
+    await canal.delete(
+      'Falha ao registrar a call VIP'
+    ).catch(() => null);
+
+    throw erro;
+  }
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'call_vip_criada',
+    { canalId: canal.id }
+  );
+
+  return canal;
+}
+
+export async function adicionarAmigoVIP(guild, donoVIP, amigo) {
+  const { vip, cargo } = await obterCargoAmigos(guild, donoVIP);
+
+  if (amigo.id === donoVIP.id) {
+    throw new Error('Você já possui seu próprio cargo de amigos.');
+  }
+
+  if (amigo.user.bot) {
+    throw new Error('Não é possível adicionar bots.');
+  }
+
+  if (amigo.roles.cache.has(cargo.id)) {
+    throw new Error('Esse membro já possui acesso aos seus amigos VIP.');
+  }
+
+  await amigo.roles.add(
+    cargo,
+    `Adicionado pelo VIP ${donoVIP.user.tag}`
+  );
+
+  await registrarAlteracao(
+    guild,
+    donoVIP,
+    'amigo_adicionado',
+    {
+      amigoId: amigo.id,
+      cargoId: cargo.id,
+      canalId: vip.canal_voz_id || null
+    }
+  );
+
+  return cargo;
+}
+
+export async function removerAmigoVIP(guild, donoVIP, amigo) {
+  const { cargo } = await obterCargoAmigos(guild, donoVIP);
+
+  if (!amigo.roles.cache.has(cargo.id)) {
+    throw new Error('Esse membro não possui seu cargo de amigos.');
+  }
+
+  await amigo.roles.remove(
+    cargo,
+    `Removido pelo VIP ${donoVIP.user.tag}`
+  );
+
+  await registrarAlteracao(
+    guild,
+    donoVIP,
+    'amigo_removido',
+    {
+      amigoId: amigo.id,
+      cargoId: cargo.id
+    }
+  );
+
+  return cargo;
+}
+
+export async function alterarNomeCargoVIP(guild, membro, novoNome) {
+  const { cargo } = await obterCargoAmigos(guild, membro);
+
+  const nome = String(novoNome || '').trim();
+
+  if (!nome || nome.length > 100) {
+    throw new Error('O nome deve ter entre 1 e 100 caracteres.');
+  }
+
+  await cargo.setName(nome);
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'cargo_amigos_renomeado',
+    { nome }
+  );
+
+  return cargo;
+}
+
+export async function alterarCorCargoVIP(guild, membro, cor) {
+  const { cargo } = await obterCargoAmigos(guild, membro);
+
+  const hexadecimal = String(cor || '').trim();
+
+  if (!/^#[0-9A-Fa-f]{6}$/.test(hexadecimal)) {
+    throw new Error('Informe uma cor hexadecimal válida. Exemplo: #8B1E3F');
+  }
+
+  await cargo.setColor(hexadecimal);
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'cargo_amigos_cor_alterada',
+    { cor: hexadecimal }
+  );
+
+  return cargo;
+}
+
+export async function alterarEmojiCargoVIP(guild, membro, emoji) {
+  const { cargo } = await obterCargoAmigos(guild, membro);
+
+  const valor = String(emoji || '').trim();
+
+  if (!valor) {
+    throw new Error('Informe um emoji válido.');
+  }
+
+  if (cargo.setUnicodeEmoji && valor.length <= 16) {
+    await cargo.setUnicodeEmoji(valor);
+  } else {
+    throw new Error(
+      'Este emoji não é compatível com o ícone do cargo. Use um emoji Unicode.'
+    );
+  }
+
+  await registrarAlteracao(
+    guild,
+    membro,
+    'cargo_amigos_emoji_alterado',
+    { emoji: valor }
+  );
+
+  return cargo;
+}
+
