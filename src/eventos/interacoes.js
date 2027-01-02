@@ -69,40 +69,6 @@ async function obterRecursos(guildId) {
   return configuracao.recursos;
 }
 
-async function reverterCargoSeNaoVerificado(
-  guildId,
-  discordId,
-  membro,
-  cargo
-) {
-  if (!membro || !cargo) return;
-
-  try {
-    const resultado = await banco.query(
-      `SELECT verificado
-       FROM membros
-       WHERE guild_id = $1
-         AND discord_id = $2`,
-      [guildId, discordId]
-    );
-
-    const verificacaoConcluida =
-      resultado.rows[0]?.verificado === true;
-
-    if (verificacaoConcluida) return;
-
-    await membro.roles.remove(
-      cargo,
-      'Reversão de verificação não concluída.'
-    );
-  } catch (erro) {
-    console.error(
-      'Não foi possível confirmar o estado da verificação ou reverter o cargo:',
-      erro
-    );
-  }
-}
-
 async function iniciarIndicacao(interaction) {
   if (!interaction.guild) {
     return responderErro(
@@ -299,17 +265,6 @@ async function processarCodigo(interaction) {
       });
     }
 
-    await concluirVerificacaoComCodigo(
-      validacao.codigoId,
-      interaction.guild.id,
-      interaction.user.id
-    );
-
-    await limparTentativasCodigo(
-      interaction.guild.id,
-      interaction.user.id
-    );
-
     const configuracaoCargo = await obterConfiguracao(
       interaction.guild.id,
       'cargo_verificado'
@@ -334,6 +289,17 @@ async function processarCodigo(interaction) {
       'Verificação concluída por código de acesso'
     );
 
+    await concluirVerificacaoComCodigo(
+      validacao.codigoId,
+      interaction.guild.id,
+      interaction.user.id
+    );
+
+    await limparTentativasCodigo(
+      interaction.guild.id,
+      interaction.user.id
+    );
+
     await enviarMensagemEntrada(
       interaction.guild,
       membro
@@ -355,18 +321,20 @@ export async function executar(interaction) {
   try {
     const customId = interaction.customId || '';
 
-    // EDITOR UNIVERSAL DE PAINÉIS
+    // PUBLICAÇÃO E CARREGAMENTO DO EDITOR UNIVERSAL
     if (
-      customId.startsWith('painel_editor:') ||
+      customId === 'painel_editor:publicar' ||
+      customId === 'painel_editor:carregar' ||
       customId.startsWith('painel_publicacao:')
     ) {
-      if (await processarInteracaoPublicacao(interaction)) {
-        return;
-      }
+      await processarInteracaoPublicacao(interaction);
+      return;
+    }
 
-      if (await processarInteracaoPainel(interaction)) {
-        return;
-      }
+    // DEMAIS AÇÕES DO EDITOR UNIVERSAL
+    if (customId.startsWith('painel_editor:')) {
+      await processarInteracaoPainel(interaction);
+      return;
     }
 
     // AÇÕES INTERNAS DOS PAINÉIS
