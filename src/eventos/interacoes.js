@@ -292,15 +292,29 @@ async function processarCodigo(interaction) {
       interaction.user.id
     );
 
-    await membro.roles.add(
-      cargoId,
-      'Verificação concluída por código de acesso'
-    );
-
     await concluirVerificacaoComCodigo(
       validacao.codigoId,
       interaction.guild.id,
-      interaction.user.id
+      interaction.user.id,
+      async () => {
+        const jaPossuiaCargo = membro.roles.cache.has(cargoId);
+
+        if (!jaPossuiaCargo) {
+          await membro.roles.add(
+            cargoId,
+            'Verificação concluída por código de acesso'
+          );
+        }
+
+        return async () => {
+          if (!jaPossuiaCargo) {
+            await membro.roles.remove(
+              cargoId,
+              'Reversão de verificação não concluída'
+            );
+          }
+        };
+      }
     );
 
     await limparTentativasCodigo(
