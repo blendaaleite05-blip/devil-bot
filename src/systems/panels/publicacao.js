@@ -377,3 +377,114 @@ async function carregarMensagemExistente(interaction, namespace) {
     );
   }
 }
+async function publicarPainel(interaction, namespace, canal) {
+  const rascunho = await obterRascunho(interaction, namespace);
+
+  if (!rascunho) {
+    return responder(interaction, 'Não encontrei um rascunho para publicar.');
+  }
+
+  const membroBot = await obterMembroBot(interaction.guild);
+  await verificarPermissoes(canal, membroBot);
+
+  const mensagem = await renderizarPainel(rascunho, namespace);
+
+  if (rascunho.mensagemId && rascunho.canalId) {
+    try {
+      const canalAnterior = await interaction.guild.channels.fetch(
+        rascunho.canalId
+      );
+
+      if (canalAnterior?.isTextBased() && canalAnterior.messages) {
+        const mensagemAnterior = await canalAnterior.messages.fetch(
+          rascunho.mensagemId
+        );
+
+        await mensagemAnterior.edit(mensagem);
+
+        rascunho.canalId = canalAnterior.id;
+
+        await salvarRascunhoPainel(
+          interaction.guild.id,
+          interaction.user.id,
+          rascunho
+        );
+
+        return responder(interaction, 'Painel atualizado com sucesso!');
+      }
+    } catch {
+      // Se a mensagem anterior não existir mais, publica uma nova.
+    }
+  }
+
+  const publicada = await canal.send(mensagem);
+
+  rascunho.mensagemId = publicada.id;
+  rascunho.canalId = canal.id;
+
+  await salvarRascunhoPainel(
+    interaction.guild.id,
+    interaction.user.id,
+    rascunho
+  );
+
+  return responder(interaction, 'Painel publicado com sucesso!');
+}
+
+async function processarSelecaoCanal(interaction, namespace) {
+  const canalId = interaction.values?.[0];
+
+  if (!canalId) {
+    return responder(interaction, 'Selecione um canal válido.');
+  }
+
+  await interaction.deferUpdate();
+
+  try {
+    const canal = await interaction.guild.channels.fetch(canalId);
+
+    if (!canal) {
+      return interaction.followUp({
+        content: 'Não consegui encontrar esse canal.',
+        flags: MessageFlags.Ephemeral
+      });
+    }
+
+    return publicarPainel(interaction, namespace, canal);
+  } catch (erro) {
+    console.error('[PAINEL] Erro ao publicar:', erro);
+
+    return interaction.followUp({
+      content: erro.message || 'Não foi possível publicar o painel.',
+      flags: MessageFlags.Ephemeral
+    });
+  }
+}
+
+function identificarAcaoPublicacao(customId) {
+  if (!customId) return null;
+
+  if (
+    customId === 'painel_editor:publicar' ||
+    customId === 'painel_editor_vip:publicar'
+  ) {
+    return 'publicar';
+  }
+
+  if (
+    customId === 'painel_editor:carregar' ||
+    customId === 'painel_editor_vip:carregar'
+  ) {
+    return 'carregar';
+  }
+
+  if (/^painel_publicacao(_vip)?:canal:publicar$/.test(customId)) {
+    return 'selecionar_canal';
+  }
+
+  if (/^painel_publicacao(_vip)?:modal:carregar$/.test(customId)) {
+    return 'modal_carregar';
+  }
+
+  return null;
+}
