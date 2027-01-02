@@ -225,6 +225,7 @@ export async function criarCargoAmigos(guild, membro) {
 
   return cargo;
 }
+
 export async function criarCallVIP(guild, membro) {
   const vip = await obterRecursosDoVIP(guild, membro);
 
@@ -431,32 +432,197 @@ export async function alterarCorCargoVIP(guild, membro, cor) {
 
   return cargo;
 }
+
+async function baixarImagem(url) {
+  let endereco;
+
+  try {
+    endereco = new URL(url);
+  } catch {
+    throw new Error('O endereço da imagem não é válido.');
+  }
+
+  if (endereco.protocol !== 'https:') {
+    throw new Error('A imagem precisa usar um endereço HTTPS.');
+  }
+
+  if (endereco.username || endereco.password) {
+    throw new Error('O endereço informado não é permitido.');
+  }
+
+  const resposta = await fetch(endereco, {
+    method: 'GET',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10000)
+  });
+
+  if (!resposta.ok) {
+    throw new Error('Não foi possível acessar a imagem informada.');
+  }
+
+  const tipo = resposta.headers
+    .get('content-type')
+    ?.split(';')[0]
+    .trim()
+    .toLowerCase();
+
+  const tiposPermitidos = [
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/gif'
+  ];
+
+  if (!tiposPermitidos.includes(tipo)) {
+    throw new Error('Use uma imagem PNG, JPG, WEBP ou GIF.');
+  }
+
+  const tamanhoInformado = Number(
+    resposta.headers.get('content-length') || 0
+  );
+
+  const limite = 256 * 1024;
+
+  if (tamanhoInformado > limite) {
+    throw new Error('A imagem precisa ter no máximo 256 KB.');
+  }
+
+  if (!resposta.body) {
+    throw new Error('Não foi possível baixar a imagem.');
+  }
+
+  const leitor = resposta.body.getReader();
+  const partes = [];
+  let tamanhoTotal = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await leitor.read();
+
+      if (done) break;
+
+      tamanhoTotal += value.length;
+
+      if (tamanhoTotal > limite) {
+        await leitor.cancel();
+
+        throw new Error('A imagem precisa ter no máximo 256 KB.');
+      }
+
+      partes.push(Buffer.from(value));
+    }
+  } finally {
+    leitor.releaseLock();
+  }
+
+  if (!tamanhoTotal) {
+    throw new Error('A imagem está vazia.');
+  }
+
+  return Buffer.concat(partes);
+}
+
+function extrairEmojiPersonalizado(texto) {
+  const encontrado = texto.match(
+    /^<a?:[a-zA-Z0-9_]{2,32}:(\d{17,20})>$/
+  );
+
+  return encontrado?.[1] || null;
+}
+
+function pareceEmojiUnicode(texto) {
+  return /\p{Extended_Pictographic}/u.test(texto);
+}
+
 export async function alterarEmojiCargoVIP(guild, membro, emoji) {
   const { cargo } = await obterCargoAmigos(guild, membro);
 
-  const emojiFinal = String(emoji || '').trim();
+  const entrada = String(emoji || '').trim();
 
-  if (!emojiFinal) {
-    throw new Error('Informe um emoji válido.');
+  if (!entrada) {
+    throw new Error('Informe um emoji ou endereço de imagem.');
   }
 
-  if (typeof cargo.setUnicodeEmoji !== 'function') {
-    throw new Error('O Discord não disponibilizou a alteração de emoji para esse cargo.');
+  const emojiId = extrairEmojiPersonalizado(entrada);
+
+  if (emojiId) {
+    const emojiServidor = await guild.emojis
+      .fetch(emojiId)
+      .catch(() => null);
+
+    if (!emojiServidor) {
+      throw new Error('Esse emoji personalizado não foi encontrado neste servidor.');
+    }
+
+    const imagem = await baixarImagem(
+      emojiServidor.imageURL({
+        extension: 'png',
+        size: 256
+      })
+    );
+
+    await cargo.setIcon(
+      imagem,
+      `Emoji personalizado alterado pelo VIP ${membro.user.tag}`
+    );
+
+    await registrarAlteracao(
+      guild,
+      membro,
+      'cargo_amigos_emoji_alterado',
+      {
+        tipo: 'emoji_personalizado',
+        emojiId: emojiServidor.id,
+        emojiNome: emojiServidor.name
+      }
+    );
+
+    return cargo;
   }
 
-  await cargo.setUnicodeEmoji(
-    emojiFinal,
-    `Emoji alterado pelo VIP ${membro.user.tag}`
-  );
+  if (/^https:\/\//i.test(entrada)) {
+    const imagem = await baixarImagem(entrada);
 
-  await registrarAlteracao(
-    guild,
-    membro,
-    'cargo_amigos_emoji_alterado',
-    { emoji: emojiFinal }
-  );
+    await cargo.setIcon(
+      imagem,
+      `Imagem do cargo alterada pelo VIP ${membro.user.tag}`
+    );
 
-  return cargo;
+    await registrarAlteracao(
+      guild,
+      membro,
+      'cargo_amigos_emoji_alterado',
+      {
+        tipo: 'imagem_url',
+        url: entrada
+      }
+    );
+
+    return cargo;
+  }
+
+  if (pareceEmojiUnicode(entrada)) {
+    await cargo.setUnicodeEmoji(
+      entrada,
+      `Emoji alterado pelo VIP ${membro.user.tag}`
+    );
+
+    await registrarAlteracao(
+      guild,
+      membro,
+      'cargo_amigos_emoji_alterado',
+      {
+        tipo: 'unicode',
+        emoji: entrada
+      }
+    );
+
+    return cargo;
+  }
+
+  throw new Error(
+    'Não reconheci o conteúdo. Envie um emoji Unicode, um emoji personalizado do servidor ou uma URL HTTPS de imagem.'
+  );
 }
 
 export async function alterarNomeCallVIP(guild, membro, nome) {
