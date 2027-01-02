@@ -228,3 +228,195 @@ function extrairComponentes(componentes, elementos) {
     }
   }
 }
+function criarSeletorCanal(namespace, acao) {
+  return new ActionRowBuilder().addComponents(
+    new ChannelSelectMenuBuilder()
+      .setCustomId(`${prefixo(namespace)}:canal:${acao}`)
+      .setPlaceholder(
+        acao === 'publicar'
+          ? 'Selecione onde publicar o painel'
+          : 'Selecione o canal do painel'
+      )
+      .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+      .setMinValues(1)
+      .setMaxValues(1)
+  );
+}
+
+async function abrirSelecaoPublicacao(interaction, namespace) {
+  const rascunho = await obterRascunho(interaction, namespace);
+
+  if (!rascunho) {
+    return responder(
+      interaction,
+      'Não encontrei um rascunho para publicar.'
+    );
+  }
+
+  return interaction.reply({
+    content: namespace === 'vip'
+      ? 'Selecione o canal onde o painel VIP será publicado.'
+      : 'Selecione o canal onde o painel será publicado.',
+    components: [
+      criarSeletorCanal(namespace, 'publicar')
+    ],
+    flags: MessageFlags.Ephemeral
+  });
+}
+
+async function abrirModalCarregar(interaction, namespace) {
+  const modal = new ModalBuilder()
+    .setCustomId(`${prefixo(namespace)}:modal:carregar`)
+    .setTitle('Carregar painel existente');
+
+  const campoLink = new TextInputBuilder()
+    .setCustomId('link')
+    .setLabel('Link da mensagem do painel')
+    .setPlaceholder('Cole o link da mensagem aqui')
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(campoLink)
+  );
+
+  return interaction.showModal(modal);
+}
+
+function extrairIdMensagem(link) {
+  if (typeof link !== 'string') return null;
+
+  const correspondencia = link.match(
+    /discord(?:app)?\.com\/channels\/(\d+)\/(\d+)\/(\d+)/
+  );
+
+  if (!correspondencia) return null;
+
+  return {
+    guildId: correspondencia[1],
+    channelId: correspondencia[2],
+    messageId: correspondencia[3]
+  };
+}
+
+async function carregarMensagemExistente(interaction, namespace) {
+  const link = interaction.fields.getTextInputValue('link').trim();
+  const dadosLink = extrairIdMensagem(link);
+
+  if (!dadosLink) {
+    return responder(
+      interaction,
+      'O link informado não é válido. Copie o link de uma mensagem do Discord.'
+    );
+  }
+
+  if (dadosLink.guildId !== interaction.guild.id) {
+    return responder(
+      interaction,
+      'Essa mensagem não pertence a este servidor.'
+    );
+  }
+
+  let canal;
+  let mensagem;
+
+  try {
+    canal = await interaction.guild.channels.fetch(
+      dadosLink.channelId
+    );
+
+    if (!canal?.isTextBased() || !canal.messages) {
+      throw new Error('Canal incompatível.');
+    }
+
+    mensagem = await canal.messages.fetch(
+      dadosLink.messageId
+    );
+  } catch {
+    return responder(
+      interaction,
+      'Não consegui encontrar essa mensagem. Verifique o link e as permissões do bot.'
+    );
+  }
+
+  if (mensagem.author.id !== interaction.client.user.id) {
+    return responder(
+      interaction,
+      'Só posso carregar mensagens publicadas pelo próprio bot.'
+    );
+  }
+
+  if (!mensagem.components?.length && !mensagem.embeds?.length) {
+    return responder(
+      interaction,
+      'Essa mensagem não possui um painel compatível para carregar.'
+    );
+  }
+
+  const elementos = [];
+
+  try {
+    validarComponentes(mensagem.components);
+    extrairComponentes(mensagem.components, elementos);
+
+    if (mensagem.embeds.length) {
+      const embed = mensagem.embeds[0].toJSON();
+
+      elementos.unshift(
+        novoElemento('embed', {
+          titulo: embed.title || '',
+          descricao: embed.description || '',
+          cor: embed.color
+            ? `#${embed.color.toString(16).padStart(6, '0')}`
+            : '#8B1E3F',
+          imagem: embed.image?.url || null,
+          thumbnail: embed.thumbnail?.url || null,
+          rodape: embed.footer?.text || '',
+          autor: embed.author?.name || ''
+        })
+      );
+    }
+
+    if (!elementos.length) {
+      return responder(
+        interaction,
+        'Não encontrei elementos que possam ser editados nesse painel.'
+      );
+    }
+  } catch (erro) {
+    return responder(
+      interaction,
+      erro.message || 'Não foi possível interpretar esse painel.'
+    );
+  }
+
+  const rascunho = await obterRascunho(interaction, namespace);
+
+  if (!rascunho) {
+    return responder(
+      interaction,
+      'Não encontrei o rascunho deste editor.'
+    );
+  }
+
+  rascunho.elementos = elementos;
+  rascunho.publicacao = {
+    ...(rascunho.publicacao || {}),
+    guildId: interaction.guild.id,
+    channelId: canal.id,
+    messageId: mensagem.id,
+    link: mensagem.url,
+    publicado: true
+  };
+
+  await salvarRascunhoPainel(
+    interaction.guild.id,
+    interaction.user.id,
+    rascunho
+  );
+
+  return responder(
+    interaction,
+    'Painel carregado no editor. As alterações ainda não foram publicadas.'
+  );
+}
