@@ -42,8 +42,8 @@ export async function criarPainelConfiguracaoBoost(guildId) {
     .setCustomId('boost:config:alternar')
     .setLabel(
       boost.solicitacoesAtivas
-        ? 'Desativar solicitações'
-        : 'Ativar solicitações'
+        ? 'Desativar sistema de Boosters'
+        : 'Ativar sistema de Boosters'
     )
     .setStyle(
       boost.solicitacoesAtivas
@@ -51,31 +51,20 @@ export async function criarPainelConfiguracaoBoost(guildId) {
         : ButtonStyle.Success
     );
 
-  const linhaCargo = new ActionRowBuilder()
-    .addComponents(cargo);
-
-  const linhaGeral = new ActionRowBuilder()
-    .addComponents(canalGeral);
-
-  const linhaBeneficios = new ActionRowBuilder()
-    .addComponents(canalBeneficios);
-
-  const linhaBotao = new ActionRowBuilder()
-    .addComponents(botao);
-
   return {
     content:
       '🩸 **DIABAS — Configuração de Boosters**\n\n' +
       `**Cargo de impulsionador:** ${boost.cargoId ? `<@&${boost.cargoId}>` : 'Não configurado'}\n` +
       `**Canal de notificações:** ${boost.canalGeralId ? `<#${boost.canalGeralId}>` : 'Não configurado'}\n` +
       `**Canal de benefícios:** ${boost.canalBeneficiosId ? `<#${boost.canalBeneficiosId}>` : 'Não configurado'}\n` +
-      `**Solicitações:** ${boost.solicitacoesAtivas ? 'Ativadas' : 'Desativadas'}\n\n` +
-      'Selecione os cargos e canais abaixo. Depois, ative as solicitações quando tudo estiver configurado.',
+      `**Solicitações:** ${boost.solicitacoesAtivas ? 'Ativadas' : 'Desativadas'}\n` +
+      `**Avisos de novos Boosters:** ${boost.ativo ? 'Ativados' : 'Desativados'}\n\n` +
+      'Selecione os cargos e canais abaixo. Depois, ative o sistema quando tudo estiver configurado.',
     components: [
-      linhaCargo,
-      linhaGeral,
-      linhaBeneficios,
-      linhaBotao
+      new ActionRowBuilder().addComponents(cargo),
+      new ActionRowBuilder().addComponents(canalGeral),
+      new ActionRowBuilder().addComponents(canalBeneficios),
+      new ActionRowBuilder().addComponents(botao)
     ]
   };
 }
@@ -119,6 +108,7 @@ export async function processarConfiguracaoBoost(interaction) {
           cargoId: interaction.values[0]
         }
       });
+
     } else if (interaction.isChannelSelectMenu()) {
       const canalId = interaction.values[0];
 
@@ -139,6 +129,7 @@ export async function processarConfiguracaoBoost(interaction) {
           }
         });
       }
+
     } else if (
       interaction.isButton() &&
       customId === 'boost:config:alternar'
@@ -156,12 +147,16 @@ export async function processarConfiguracaoBoost(interaction) {
         return true;
       }
 
+      const ativo = !boost.solicitacoesAtivas;
+
       await salvarConfiguracaoVIP(interaction.guild.id, {
         boost: {
           ...boost,
-          solicitacoesAtivas: !boost.solicitacoesAtivas
+          ativo,
+          solicitacoesAtivas: ativo
         }
       });
+
     } else {
       return false;
     }
