@@ -534,3 +534,238 @@ async function salvarGaleria(interaction) {
 
   await responder(interaction, 'Galeria adicionada ao painel.');
 }
+async function salvarAparencia(interaction) {
+  const configuracao = await obterRascunho(interaction);
+
+  const cor = obterTexto(interaction, 'cor');
+  const titulo = obterTexto(interaction, 'titulo');
+  const descricao = obterTexto(interaction, 'descricao');
+  const banner = obterTexto(interaction, 'banner');
+  const miniatura = obterTexto(interaction, 'miniatura');
+
+  if (cor && !/^#[0-9a-fA-F]{6}$/.test(cor)) {
+    await responder(interaction, 'A cor deve estar no formato #8B1E3F.');
+    return;
+  }
+
+  if ((banner && !validarUrl(banner)) || (miniatura && !validarUrl(miniatura))) {
+    await responder(interaction, 'Uma das URLs informadas é inválida.');
+    return;
+  }
+
+  await salvarRascunhoPainel({
+    ...configuracao,
+    aparencia: {
+      ...configuracao.aparencia,
+      ...(cor ? { cor } : {}),
+      ...(titulo ? { titulo } : {}),
+      ...(descricao ? { descricao } : {}),
+      ...(banner ? { banner } : {}),
+      ...(miniatura ? { thumbnail: miniatura } : {})
+    }
+  });
+
+  await responder(interaction, 'Aparência atualizada.');
+}
+
+async function salvarAutor(interaction) {
+  const configuracao = await obterRascunho(interaction);
+  const nome = obterTexto(interaction, 'nome');
+  const icone = obterTexto(interaction, 'icone');
+
+  if (icone && !validarUrl(icone)) {
+    await responder(interaction, 'A URL do ícone é inválida.');
+    return;
+  }
+
+  await salvarRascunhoPainel({
+    ...configuracao,
+    aparencia: {
+      ...configuracao.aparencia,
+      autor: {
+        ativo: Boolean(nome),
+        nome,
+        icone: icone || null
+      }
+    }
+  });
+
+  await responder(interaction, 'Autor atualizado.');
+}
+
+async function salvarRodape(interaction) {
+  const configuracao = await obterRascunho(interaction);
+  const texto = obterTexto(interaction, 'texto');
+  const icone = obterTexto(interaction, 'icone');
+
+  if (icone && !validarUrl(icone)) {
+    await responder(interaction, 'A URL do ícone é inválida.');
+    return;
+  }
+
+  await salvarRascunhoPainel({
+    ...configuracao,
+    aparencia: {
+      ...configuracao.aparencia,
+      rodape: {
+        ativo: Boolean(texto),
+        texto,
+        icone: icone || null
+      }
+    }
+  });
+
+  await responder(interaction, 'Rodapé atualizado.');
+}
+
+async function salvarOrganizacao(interaction) {
+  const configuracao = await obterRascunho(interaction);
+  const separador = obterTexto(interaction, 'separador').toLowerCase();
+
+  if (!['grande', 'pequeno', 'nenhum'].includes(separador)) {
+    await responder(interaction, 'Escolha grande, pequeno ou nenhum.');
+    return;
+  }
+
+  await salvarRascunhoPainel({
+    ...configuracao,
+    organizacao: {
+      separadorGrande: separador === 'grande',
+      separadorPequeno: separador === 'pequeno'
+    }
+  });
+
+  await responder(interaction, 'Organização atualizada.');
+}
+
+async function processarModalEdicao(interaction, elementoId) {
+  const configuracao = await obterRascunho(interaction);
+
+  const elemento = configuracao.elementos.find(
+    item => item.id === elementoId
+  );
+
+  if (!elemento) {
+    await responder(interaction, 'Elemento não encontrado.');
+    return;
+  }
+
+  const modal = new ModalBuilder()
+    .setCustomId(idEditor(interaction, `salvar_edicao:${elementoId}`))
+    .setTitle('Editar elemento');
+
+  if (elemento.tipo === 'texto') {
+    modal.addComponents(
+      campo('conteudo', 'Conteúdo', elemento.conteudo, TextInputStyle.Paragraph, 4000, true)
+    );
+  } else if (elemento.tipo === 'imagem') {
+    modal.addComponents(
+      campo('url', 'URL da imagem', elemento.url, TextInputStyle.Short, 1000, true)
+    );
+  } else if (elemento.tipo === 'botao') {
+    modal.addComponents(
+      campo('texto', 'Texto', elemento.texto, TextInputStyle.Short, 80, true),
+      campo('url', 'URL', elemento.url, TextInputStyle.Short, 1000, true),
+      campo('emoji', 'Emoji', elemento.emoji || '', TextInputStyle.Short, 100, false)
+    );
+  } else if (elemento.tipo === 'botao_acao') {
+    modal.addComponents(
+      campo('texto', 'Texto', elemento.texto, TextInputStyle.Short, 80, true),
+      campo('emoji', 'Emoji', elemento.emoji || '', TextInputStyle.Short, 100, false)
+    );
+  } else if (elemento.tipo === 'galeria') {
+    modal.addComponents(
+      campo(
+        'urls',
+        'URLs, uma por linha',
+        (elemento.imagens || []).join('\n'),
+        TextInputStyle.Paragraph,
+        4000,
+        true
+      )
+    );
+  } else {
+    await responder(interaction, 'Este tipo de elemento não possui campos editáveis.');
+    return;
+  }
+
+  await interaction.showModal(modal);
+}
+
+async function salvarEdicaoElemento(interaction, elementoId) {
+  const configuracao = await obterRascunho(interaction);
+
+  const elemento = configuracao.elementos.find(
+    item => item.id === elementoId
+  );
+
+  if (!elemento) {
+    await responder(interaction, 'Elemento não encontrado.');
+    return;
+  }
+
+  let alteracoes = {};
+
+  if (elemento.tipo === 'texto') {
+    alteracoes.conteudo = obterTexto(interaction, 'conteudo');
+
+    if (!alteracoes.conteudo) {
+      await responder(interaction, 'O texto não pode ficar vazio.');
+      return;
+    }
+  }
+
+  if (elemento.tipo === 'imagem') {
+    const url = obterTexto(interaction, 'url');
+
+    if (!validarUrl(url) || !url) {
+      await responder(interaction, 'Informe uma URL válida.');
+      return;
+    }
+
+    alteracoes.url = url;
+  }
+
+  if (elemento.tipo === 'botao') {
+    const texto = obterTexto(interaction, 'texto');
+    const url = obterTexto(interaction, 'url');
+    const emoji = obterTexto(interaction, 'emoji');
+
+    if (!texto || !url || !validarUrl(url)) {
+      await responder(interaction, 'Texto ou URL inválidos.');
+      return;
+    }
+
+    alteracoes = { texto, url, emoji: emoji || null };
+  }
+
+  if (elemento.tipo === 'botao_acao') {
+    const texto = obterTexto(interaction, 'texto');
+    const emoji = obterTexto(interaction, 'emoji');
+
+    if (!texto || !validarAcaoInterna(elemento.acao)) {
+      await responder(interaction, 'Dados do botão inválidos.');
+      return;
+    }
+
+    alteracoes = { texto, emoji: emoji || null };
+  }
+
+  if (elemento.tipo === 'galeria') {
+    const imagens = obterTexto(interaction, 'urls')
+      .split(/\r?\n/)
+      .map(url => url.trim())
+      .filter(Boolean);
+
+    if (!imagens.length || imagens.length > 10 || imagens.some(url => !validarUrl(url))) {
+      await responder(interaction, 'Informe de 1 a 10 URLs válidas.');
+      return;
+    }
+
+    alteracoes.imagens = imagens;
+  }
+
+  await editarElementoPainel(configuracao, elementoId, alteracoes);
+
+  await responder(interaction, 'Elemento atualizado com sucesso.');
+}
