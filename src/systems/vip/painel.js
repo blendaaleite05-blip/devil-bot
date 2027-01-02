@@ -78,7 +78,7 @@ export function criarModeloPainelVIP() {
         id: 'vip_emoji',
         tipo: 'botao_acao',
         ativo: true,
-        texto: 'Adicionar emoji ao cargo',
+        texto: 'Alterar emoji do cargo',
         emoji: '✨',
         acao: 'vip:gerenciar:emoji'
       },
@@ -86,7 +86,7 @@ export function criarModeloPainelVIP() {
         id: 'vip_cor',
         tipo: 'botao_acao',
         ativo: true,
-        texto: 'Definir cor do cargo',
+        texto: 'Alterar cor do cargo',
         emoji: '🎨',
         acao: 'vip:gerenciar:cor'
       },
@@ -115,7 +115,7 @@ export function criarModeloPainelVIP() {
         acao: 'vip:gerenciar:limite'
       },
       {
-        id: 'vip_privar',
+        id: 'vip_privacidade',
         tipo: 'botao_acao',
         ativo: true,
         texto: 'Privar call',
@@ -123,7 +123,7 @@ export function criarModeloPainelVIP() {
         acao: 'vip:gerenciar:privar'
       },
       {
-        id: 'vip_desprivar',
+        id: 'vip_publicar_call',
         tipo: 'botao_acao',
         ativo: true,
         texto: 'Tornar call pública',
@@ -145,22 +145,6 @@ export function criarModeloPainelVIP() {
         texto: 'Mostrar call',
         emoji: '👁️',
         acao: 'vip:gerenciar:mostrar'
-      },
-      {
-        id: 'vip_emoji_alterar',
-        tipo: 'botao_acao',
-        ativo: true,
-        texto: 'Alterar emoji',
-        emoji: '✨',
-        acao: 'vip:gerenciar:emoji'
-      },
-      {
-        id: 'vip_cor_alterar',
-        tipo: 'botao_acao',
-        ativo: true,
-        texto: 'Alterar cor',
-        emoji: '🎨',
-        acao: 'vip:gerenciar:cor'
       }
     ]
   };
@@ -221,6 +205,7 @@ function prepararModelo(modelo, valores) {
 
   return copia;
 }
+
 async function obterNomeRecurso(guild, id, tipo) {
   if (!id) return 'Não criado';
 
@@ -237,9 +222,18 @@ async function obterNomeRecurso(guild, id, tipo) {
   }
 }
 
-function ajustarOpcoesDoPainel(configuracao, possuiCargo, possuiCall) {
-  const acoesAvancadas = new Set([
-    'vip:gerenciar:renomear:cargo',
+function ajustarOpcoesDoPainel(
+  configuracao,
+  possuiCargo,
+  possuiCall
+) {
+  const acoesDeCargo = new Set([
+    'vip:gerenciar:emoji',
+    'vip:gerenciar:cor',
+    'vip:gerenciar:renomear:cargo'
+  ]);
+
+  const acoesDeCall = new Set([
     'vip:gerenciar:renomear:call',
     'vip:gerenciar:limite',
     'vip:gerenciar:privar',
@@ -248,23 +242,11 @@ function ajustarOpcoesDoPainel(configuracao, possuiCargo, possuiCall) {
     'vip:gerenciar:mostrar'
   ]);
 
-  const ultimasOcorrencias = new Map();
-
-  configuracao.elementos.forEach((elemento, indice) => {
-    if (
-      elemento.tipo === 'botao_acao' &&
-      (
-        elemento.acao === 'vip:gerenciar:emoji' ||
-        elemento.acao === 'vip:gerenciar:cor'
-      )
-    ) {
-      ultimasOcorrencias.set(elemento.acao, indice);
-    }
-  });
-
   configuracao.elementos = configuracao.elementos.filter(
-    (elemento, indice) => {
-      if (elemento.tipo !== 'botao_acao') return true;
+    elemento => {
+      if (elemento.tipo !== 'botao_acao') {
+        return true;
+      }
 
       if (elemento.acao === 'vip:gerenciar:cargo') {
         return !possuiCargo;
@@ -274,15 +256,12 @@ function ajustarOpcoesDoPainel(configuracao, possuiCargo, possuiCall) {
         return !possuiCall;
       }
 
-      if (
-        elemento.acao === 'vip:gerenciar:emoji' ||
-        elemento.acao === 'vip:gerenciar:cor'
-      ) {
-        return ultimasOcorrencias.get(elemento.acao) === indice;
+      if (acoesDeCargo.has(elemento.acao)) {
+        return possuiCargo;
       }
 
-      if (acoesAvancadas.has(elemento.acao)) {
-        return possuiCargo && possuiCall;
+      if (acoesDeCall.has(elemento.acao)) {
+        return possuiCall;
       }
 
       return true;
