@@ -104,10 +104,67 @@ export function criarModeloPainelVIP() {
         texto: 'Renomear call',
         emoji: '✏️',
         acao: 'vip:gerenciar:renomear:call'
+      },
+      {
+        id: 'vip_limite',
+        tipo: 'botao_acao',
+        ativo: true,
+        texto: 'Limite de pessoas',
+        emoji: '👥',
+        acao: 'vip:gerenciar:limite'
+      },
+      {
+        id: 'vip_privar',
+        tipo: 'botao_acao',
+        ativo: true,
+        texto: 'Privar call',
+        emoji: '🔒',
+        acao: 'vip:gerenciar:privar'
+      },
+      {
+        id: 'vip_desprivar',
+        tipo: 'botao_acao',
+        ativo: true,
+        texto: 'Tornar call pública',
+        emoji: '🔓',
+        acao: 'vip:gerenciar:desprivar'
+      },
+      {
+        id: 'vip_ocultar',
+        tipo: 'botao_acao',
+        ativo: true,
+        texto: 'Ocultar call',
+        emoji: '🙈',
+        acao: 'vip:gerenciar:ocultar'
+      },
+      {
+        id: 'vip_mostrar',
+        tipo: 'botao_acao',
+        ativo: true,
+        texto: 'Mostrar call',
+        emoji: '👁️',
+        acao: 'vip:gerenciar:mostrar'
+      },
+      {
+        id: 'vip_emoji_alterar',
+        tipo: 'botao_acao',
+        ativo: true,
+        texto: 'Alterar emoji',
+        emoji: '✨',
+        acao: 'vip:gerenciar:emoji'
+      },
+      {
+        id: 'vip_cor_alterar',
+        tipo: 'botao_acao',
+        ativo: true,
+        texto: 'Alterar cor',
+        emoji: '🎨',
+        acao: 'vip:gerenciar:cor'
       }
     ]
   };
 }
+
 export async function obterModeloPainelVIP(guildId) {
   const configuracao = await obterConfiguracaoVIP(guildId);
 
@@ -118,7 +175,11 @@ export async function obterModeloPainelVIP(guildId) {
 }
 
 export async function salvarModeloPainelVIP(guildId, modelo) {
-  if (!modelo || !modelo.aparencia || !Array.isArray(modelo.elementos)) {
+  if (
+    !modelo ||
+    !modelo.aparencia ||
+    !Array.isArray(modelo.elementos)
+  ) {
     throw new Error('Modelo do painel VIP inválido.');
   }
 
@@ -176,6 +237,54 @@ async function obterNomeRecurso(guild, id, tipo) {
   }
 }
 
+function ajustarOpcoesDoPainel(configuracao, possuiCargo, possuiCall) {
+  const acoesIniciais = new Set([
+    'vip:gerenciar:cargo',
+    'vip:gerenciar:call',
+    'vip:gerenciar:emoji',
+    'vip:gerenciar:cor'
+  ]);
+
+  const acoesAvancadas = new Set([
+    'vip:gerenciar:renomear:cargo',
+    'vip:gerenciar:renomear:call',
+    'vip:gerenciar:limite',
+    'vip:gerenciar:privar',
+    'vip:gerenciar:desprivar',
+    'vip:gerenciar:ocultar',
+    'vip:gerenciar:mostrar'
+  ]);
+
+  configuracao.elementos = configuracao.elementos.filter(elemento => {
+    if (elemento.tipo !== 'botao_acao') return true;
+
+    if (acoesIniciais.has(elemento.acao)) {
+      if (elemento.acao === 'vip:gerenciar:cargo') {
+        return !possuiCargo;
+      }
+
+      if (elemento.acao === 'vip:gerenciar:call') {
+        return !possuiCall;
+      }
+
+      if (
+        elemento.acao === 'vip:gerenciar:emoji' ||
+        elemento.acao === 'vip:gerenciar:cor'
+      ) {
+        return possuiCargo;
+      }
+    }
+
+    if (acoesAvancadas.has(elemento.acao)) {
+      return possuiCargo && possuiCall;
+    }
+
+    return true;
+  });
+
+  return configuracao;
+}
+
 export async function criarPainelDoMembroVIP(guild, vip) {
   if (!guild || !vip) {
     throw new Error('Não foi possível carregar os dados do VIP.');
@@ -203,6 +312,12 @@ export async function criarPainelDoMembroVIP(guild, vip) {
     'canal'
   );
 
+  const possuiCargo =
+    Boolean(vip.cargo_amigos_id) && cargo !== 'Não encontrado';
+
+  const possuiCall =
+    Boolean(vip.canal_voz_id) && call !== 'Não encontrado';
+
   const permanente =
     vip.tipo === 'permanente' || !vip.expira_em;
 
@@ -225,6 +340,12 @@ export async function criarPainelDoMembroVIP(guild, vip) {
   };
 
   const configuracao = prepararModelo(modelo, valores);
+
+  ajustarOpcoesDoPainel(
+    configuracao,
+    possuiCargo,
+    possuiCall
+  );
 
   return renderizarPainel(configuracao);
 }
