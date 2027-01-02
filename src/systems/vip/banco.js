@@ -1,4 +1,3 @@
-
 import { banco } from '../../database/conexao.js';
 
 export async function prepararBancoVIP() {
@@ -69,72 +68,3 @@ export async function prepararBancoVIP() {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_devil_vip_usuario_ativo
         ON devil_vips (guild_id, usuario_id)
         WHERE status = 'ativo';
-
-      CREATE TABLE IF NOT EXISTS devil_vip_solicitacoes (
-        id BIGSERIAL PRIMARY KEY,
-        guild_id VARCHAR(20) NOT NULL,
-        usuario_id VARCHAR(20) NOT NULL,
-        status VARCHAR(20) NOT NULL DEFAULT 'pendente',
-        criada_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        atendida_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        CONSTRAINT devil_vip_solicitacao_status_valido
-          CHECK (
-            status IN ('pendente', 'atendida', 'cancelada')
-          )
-      );
-
-      CREATE TABLE IF NOT EXISTS devil_vip_historico (
-        id BIGSERIAL PRIMARY KEY,
-        guild_id VARCHAR(20) NOT NULL,
-        usuario_id VARCHAR(20) NOT NULL,
-        administrador_id VARCHAR(20),
-        acao VARCHAR(50) NOT NULL,
-        detalhes JSONB NOT NULL DEFAULT '{}'::JSONB,
-        criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_devil_vips_expiracao
-        ON devil_vips (expira_em)
-        WHERE status = 'ativo'
-          AND tipo = '30_dias';
-
-      CREATE INDEX IF NOT EXISTS idx_devil_vips_status
-        ON devil_vips (guild_id, status);
-
-      CREATE INDEX IF NOT EXISTS idx_devil_vips_cargo_amigos
-        ON devil_vips (cargo_amigos_id);
-
-      CREATE INDEX IF NOT EXISTS idx_devil_vip_solicitacoes_usuario
-        ON devil_vip_solicitacoes (
-          guild_id,
-          usuario_id,
-          criada_em DESC
-        );
-
-      CREATE INDEX IF NOT EXISTS idx_devil_vip_solicitacoes_pendentes
-        ON devil_vip_solicitacoes (guild_id, status);
-
-      CREATE INDEX IF NOT EXISTS idx_devil_vip_historico_usuario
-        ON devil_vip_historico (
-          guild_id,
-          usuario_id,
-          criado_em DESC
-        );
-    `);
-
-    await conexao.query('COMMIT');
-
-    console.log('Banco de dados do VIP preparado com sucesso!');
-  } catch (erro) {
-    await conexao.query('ROLLBACK');
-
-    console.error(
-      'Erro ao preparar o banco de dados do VIP:',
-      erro
-    );
-
-    throw erro;
-  } finally {
-    conexao.release();
-  }
-}
