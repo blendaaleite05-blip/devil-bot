@@ -1,3 +1,4 @@
+
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -64,46 +65,49 @@ async function expirarVIP(guild, vip) {
     vip.usuario_id
   ).catch(() => null);
 
-  const configuracao = await banco.query(
-    `SELECT configuracoes
-     FROM devil_vip_configuracoes
-     WHERE guild_id = $1`,
-    [guild.id]
-  );
-
-  const cargoVipId =
-    configuracao.rows[0]?.configuracoes?.cargoVipId;
-
-  if (membro && cargoVipId) {
+  // Remove o cargo VIP principal vinculado a este registro.
+  if (membro && vip.cargo_vip_id) {
     const cargoVip = await guild.roles.fetch(
-      cargoVipId
+      vip.cargo_vip_id
     ).catch(() => null);
 
     if (cargoVip && membro.roles.cache.has(cargoVip.id)) {
       await membro.roles.remove(
         cargoVip,
         'VIP expirado automaticamente'
-      );
+      ).catch(erro => {
+        console.error('Erro ao remover cargo VIP:', erro);
+      });
     }
   }
 
+  // Exclui a call particular do VIP.
   if (vip.canal_voz_id) {
     const canal = await guild.channels.fetch(
       vip.canal_voz_id
     ).catch(() => null);
 
     if (canal) {
-      await canal.delete('VIP expirado automaticamente');
+      await canal.delete(
+        'VIP expirado automaticamente'
+      ).catch(erro => {
+        console.error('Erro ao excluir call VIP:', erro);
+      });
     }
   }
 
+  // Exclui o cargo personalizado de amigos.
   if (vip.cargo_amigos_id) {
     const cargo = await guild.roles.fetch(
       vip.cargo_amigos_id
     ).catch(() => null);
 
     if (cargo) {
-      await cargo.delete('VIP expirado automaticamente');
+      await cargo.delete(
+        'VIP expirado automaticamente'
+      ).catch(erro => {
+        console.error('Erro ao excluir cargo de amigos:', erro);
+      });
     }
   }
 
@@ -159,11 +163,15 @@ export async function verificarVIPs(client) {
        AND expira_em <= NOW()`
   );
 
+  let totalExpirados = 0;
+
   for (const vip of expirados.rows) {
     try {
       const guild = await client.guilds.fetch(vip.guild_id);
 
       await expirarVIP(guild, vip);
+      totalExpirados++;
+
     } catch (erro) {
       console.error(
         `Erro ao expirar o VIP ${vip.id}:`,
@@ -174,6 +182,6 @@ export async function verificarVIPs(client) {
 
   return {
     avisos: avisos.rows.length,
-    expirados: expirados.rows.length
+    expirados: totalExpirados
   };
 }
