@@ -1,3 +1,4 @@
+
 import {
   ChannelType,
   PermissionFlagsBits
@@ -442,12 +443,21 @@ async function baixarImagem(url) {
     throw new Error('O endereço da imagem não é válido.');
   }
 
-  if (endereco.protocol !== 'https:') {
-    throw new Error('A imagem precisa usar um endereço HTTPS.');
-  }
+  const dominiosPermitidos = [
+    'cdn.discordapp.com',
+    'media.discordapp.net'
+  ];
 
-  if (endereco.username || endereco.password) {
-    throw new Error('O endereço informado não é permitido.');
+  if (
+    endereco.protocol !== 'https:' ||
+    !dominiosPermitidos.includes(endereco.hostname.toLowerCase()) ||
+    endereco.username ||
+    endereco.password ||
+    endereco.port
+  ) {
+    throw new Error(
+      'Por segurança, use uma imagem hospedada no CDN oficial do Discord.'
+    );
   }
 
   const resposta = await fetch(endereco, {
@@ -469,19 +479,17 @@ async function baixarImagem(url) {
   const tiposPermitidos = [
     'image/png',
     'image/jpeg',
-    'image/webp',
-    'image/gif'
+    'image/webp'
   ];
 
   if (!tiposPermitidos.includes(tipo)) {
-    throw new Error('Use uma imagem PNG, JPG, WEBP ou GIF.');
+    throw new Error('Use uma imagem PNG, JPG ou WEBP.');
   }
 
+  const limite = 256 * 1024;
   const tamanhoInformado = Number(
     resposta.headers.get('content-length') || 0
   );
-
-  const limite = 256 * 1024;
 
   if (tamanhoInformado > limite) {
     throw new Error('A imagem precisa ter no máximo 256 KB.');
@@ -602,6 +610,12 @@ export async function alterarEmojiCargoVIP(guild, membro, emoji) {
   }
 
   if (pareceEmojiUnicode(entrada)) {
+    if (typeof cargo.setUnicodeEmoji !== 'function') {
+      throw new Error(
+        'Esta versão do Discord não permite definir emoji Unicode nesse cargo.'
+      );
+    }
+
     await cargo.setUnicodeEmoji(
       entrada,
       `Emoji alterado pelo VIP ${membro.user.tag}`
@@ -621,7 +635,7 @@ export async function alterarEmojiCargoVIP(guild, membro, emoji) {
   }
 
   throw new Error(
-    'Não reconheci o conteúdo. Envie um emoji Unicode, um emoji personalizado do servidor ou uma URL HTTPS de imagem.'
+    'Não reconheci o conteúdo. Envie um emoji Unicode, um emoji personalizado do servidor ou uma URL do CDN do Discord.'
   );
 }
 
