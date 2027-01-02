@@ -766,3 +766,248 @@ async function salvarEdicaoElemento(interaction, elementoId) {
 
   await responder(interaction, 'Elemento atualizado com sucesso.');
 }
+export async function processarInteracaoPainel(
+  interaction,
+  namespaceForcado = null
+) {
+  const customId = interaction.customId || '';
+
+  if (!customId.startsWith('painel_editor')) return false;
+
+  const namespace = namespaceForcado ||
+    (customId.startsWith('painel_editor_vip:')
+      ? 'vip'
+      : 'principal');
+
+  if (!interaction.guildId || !interaction.user) return true;
+
+  if (interaction.isButton()) {
+    const acao = customId.split(':').slice(1);
+
+    const configuracao = await obterRascunhoPainel(
+      interaction.guildId,
+      interaction.user.id,
+      namespace
+    );
+
+    const botoes = {
+      adicionar_texto: () => abrirModalAdicionarTexto(interaction),
+      adicionar_imagem: () => abrirModalAdicionarImagem(interaction),
+      adicionar_galeria: () => abrirModalAdicionarGaleria(interaction),
+      adicionar_botao: () => abrirModalAdicionarBotao(interaction),
+      adicionar_acao: () => abrirModalAdicionarAcao(interaction),
+      aparencia: () => abrirModalAparencia(interaction),
+      autor: () => abrirModalAutor(interaction),
+      rodape: () => abrirModalRodape(interaction),
+      organizacao: () => abrirModalOrganizacao(interaction),
+      formato: () => abrirModalFormato(interaction),
+      gerenciar: () => abrirGerenciador(interaction, configuracao)
+    };
+
+    if (botoes[acao[0]]) {
+      await botoes[acao[0]]();
+      return true;
+    }
+
+    if (acao[0] === 'adicionar_separador') {
+      await adicionarElementoPainel(
+        configuracao,
+        'separador',
+        { tamanho: 'grande' }
+      );
+
+      await responder(interaction, 'Separador adicionado ao painel.');
+      return true;
+    }
+
+    if (acao[0] === 'preview') {
+      const resultado = renderizarPainel(configuracao);
+
+      await interaction.reply({
+        ...resultado,
+        flags: resultado.flags
+          ? resultado.flags | MessageFlags.Ephemeral
+          : MessageFlags.Ephemeral
+      });
+
+      return true;
+    }
+
+    if (acao[0] === 'salvar') {
+      await salvarRascunhoPainel(configuracao);
+      await responder(interaction, 'Rascunho salvo com sucesso.');
+      return true;
+    }
+
+    if (acao[0] === 'editar') {
+      await processarModalEdicao(interaction, acao[1]);
+      return true;
+    }
+
+    if (acao[0] === 'remover') {
+      await removerElementoPainel(configuracao, acao[1]);
+      await responder(interaction, 'Elemento removido.');
+      return true;
+    }
+
+    if (acao[0] === 'alternar') {
+      const elemento = configuracao.elementos.find(
+        item => item.id === acao[1]
+      );
+
+      if (!elemento) {
+        await responder(interaction, 'Elemento não encontrado.');
+        return true;
+      }
+
+      await editarElementoPainel(
+        configuracao,
+        acao[1],
+        { ativo: elemento.ativo === false }
+      );
+
+      await responder(
+        interaction,
+        elemento.ativo === false
+          ? 'Elemento ativado.'
+          : 'Elemento desativado.'
+      );
+
+      return true;
+    }
+
+    if (acao[0] === 'tamanho') {
+      await editarElementoPainel(
+        configuracao,
+        acao[1],
+        { tamanho: acao[2] }
+      );
+
+      await responder(interaction, 'Tamanho do separador atualizado.');
+      return true;
+    }
+
+    if (acao[0] === 'mover') {
+      const indice = configuracao.elementos.findIndex(
+        item => item.id === acao[1]
+      );
+
+      if (indice === -1) {
+        await responder(interaction, 'Elemento não encontrado.');
+        return true;
+      }
+
+      const destino = acao[2] === 'cima'
+        ? indice - 1
+        : indice + 1;
+
+      if (
+        destino < 0 ||
+        destino >= configuracao.elementos.length
+      ) {
+        await responder(interaction, 'Esse elemento não pode ser movido nessa direção.');
+        return true;
+      }
+
+      const ordem = configuracao.elementos.map(item => item.id);
+
+      [ordem[indice], ordem[destino]] = [
+        ordem[destino],
+        ordem[indice]
+      ];
+
+      await reorganizarElementosPainel(configuracao, ordem);
+      await responder(interaction, 'Posição do elemento atualizada.');
+      return true;
+    }
+
+    return true;
+  }
+
+  if (interaction.isStringSelectMenu()) {
+    const partes = customId.split(':');
+    const acao = partes.slice(1).join(':');
+
+    if (acao === 'selecionar_elemento') {
+      const configuracao = await obterRascunho(interaction);
+
+      await abrirAcoesElemento(
+        interaction,
+        configuracao,
+        interaction.values[0]
+      );
+
+      return true;
+    }
+
+    if (acao === 'escolher_acao') {
+      await abrirModalTextoAcao(
+        interaction,
+        interaction.values[0]
+      );
+
+      return true;
+    }
+
+    if (acao === 'escolher_formato') {
+      const formato = interaction.values[0];
+
+      if (!['embed', 'container'].includes(formato)) {
+        await responder(interaction, 'Formato inválido.');
+        return true;
+      }
+
+      const configuracao = await obterRascunho(interaction);
+
+      await salvarRascunhoPainel({
+        ...configuracao,
+        formato
+      });
+
+      await responder(
+        interaction,
+        `Formato alterado para ${formato === 'container' ? 'Container V2' : 'Embed tradicional'}.`
+      );
+
+      return true;
+    }
+
+    return true;
+  }
+
+  if (interaction.isModalSubmit()) {
+    const partes = customId.split(':');
+    const acao = partes[1];
+    const complemento = partes.slice(2).join(':');
+
+    const formularios = {
+      salvar_texto: () => salvarTexto(interaction),
+      salvar_imagem: () => salvarImagem(interaction),
+      salvar_botao: () => salvarBotao(interaction),
+      salvar_galeria: () => salvarGaleria(interaction),
+      salvar_aparencia: () => salvarAparencia(interaction),
+      salvar_autor: () => salvarAutor(interaction),
+      salvar_rodape: () => salvarRodape(interaction),
+      salvar_organizacao: () => salvarOrganizacao(interaction)
+    };
+
+    if (formularios[acao]) {
+      await formularios[acao]();
+      return true;
+    }
+
+    if (acao === 'salvar_acao') {
+      await salvarAcaoInterna(interaction, complemento);
+      return true;
+    }
+
+    if (acao === 'salvar_edicao') {
+      await salvarEdicaoElemento(interaction, complemento);
+      return true;
+    }
+
+    return true;
+  }
+
+  return true;
+}
