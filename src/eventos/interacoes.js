@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   UserSelectMenuBuilder,
@@ -34,7 +33,9 @@ import { processarEdicaoEditor } from '../systems/verification/editor/editar.js'
 
 import { processarAdministracaoTellonym } from '../systems/tellonym/administracao.js';
 import { processarInteracaoTellonym } from '../systems/tellonym/fluxo.js';
+
 import { processarBotoesVIP } from '../systems/vip/renovacao.js';
+import { processarGerenciamentoVIP } from '../systems/vip/interacoes.js';
 
 export const nome = 'interactionCreate';
 
@@ -416,6 +417,7 @@ export async function executar(interaction) {
       interaction.customId?.startsWith('vip:')
     ) {
       if (await processarBotoesVIP(interaction)) return;
+      if (await processarGerenciamentoVIP(interaction)) return;
     }
 
     if (await processarAdministracaoTellonym(interaction)) return;
