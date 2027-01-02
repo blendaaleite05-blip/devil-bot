@@ -1,4 +1,3 @@
-
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -67,11 +66,28 @@ export async function adicionarElementoPainel(
     'imagem',
     'separador',
     'botao',
+    'botao_acao',
     'galeria'
   ];
 
   if (!permitidos.includes(tipo)) {
     throw new Error('Tipo de elemento não permitido.');
+  }
+
+  if (tipo === 'botao_acao') {
+    if (
+      typeof dados.acao !== 'string' ||
+      !/^[a-zA-Z0-9:_-]{1,80}$/.test(dados.acao)
+    ) {
+      throw new Error('A ação interna do botão é inválida.');
+    }
+
+    if (
+      typeof dados.texto !== 'string' ||
+      !dados.texto.trim()
+    ) {
+      throw new Error('O botão precisa ter um texto.');
+    }
   }
 
   const painel = normalizarConfiguracaoPainel(configuracao);
