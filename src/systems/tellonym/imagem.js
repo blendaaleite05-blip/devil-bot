@@ -233,7 +233,7 @@ async function desenharAutor(ctx, autor, anonimo, avatar, cores, configuracao) {
     18
   );
 
-  if (!anonimo && configuracao?.visual?.coroaAtivada !== false) {
+  if (!anonimo && configuracao?.visual?.coroaAtivada === true) {
     desenharCoroa(
       ctx,
       245 + resultadoNome.largura + 9,
