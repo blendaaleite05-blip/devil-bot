@@ -1,3 +1,4 @@
+
 import {
   criarCargoAmigos,
   criarCallVIP,
@@ -23,27 +24,32 @@ const ACOES = {
 
   'vip:gerenciar:emoji': {
     executar: alterarEmojiCargoVIP,
-    pergunta: 'Envie o emoji que deseja aplicar ao seu cargo.'
+    pergunta: 'Envie o emoji que deseja aplicar ao seu cargo.',
+    sucesso: 'Emoji do cargo alterado com sucesso.'
   },
 
   'vip:gerenciar:cor': {
     executar: alterarCorCargoVIP,
-    pergunta: 'Envie a cor hexadecimal desejada. Exemplo: #8B1E3F'
+    pergunta: 'Envie a cor hexadecimal desejada. Exemplo: #8B1E3F',
+    sucesso: 'Cor do cargo alterada com sucesso.'
   },
 
   'vip:gerenciar:renomear:cargo': {
     executar: alterarNomeCargoVIP,
-    pergunta: 'Envie o novo nome do seu cargo personalizado.'
+    pergunta: 'Envie o novo nome do seu cargo personalizado.',
+    sucesso: 'Nome do cargo alterado com sucesso.'
   },
 
   'vip:gerenciar:renomear:call': {
     executar: alterarNomeCallVIP,
-    pergunta: 'Envie o novo nome da sua call.'
+    pergunta: 'Envie o novo nome da sua call.',
+    sucesso: 'Nome da call alterado com sucesso.'
   },
 
   'vip:gerenciar:limite': {
     executar: alterarLimiteCallVIP,
-    pergunta: 'Informe o limite de pessoas da call. Digite 0 para deixar ilimitada.'
+    pergunta: 'Informe o limite de pessoas da call. Digite 0 para deixar ilimitada.',
+    sucesso: 'Limite da call alterado com sucesso.'
   },
 
   'vip:gerenciar:privar': {
@@ -87,10 +93,14 @@ async function solicitarTexto(interaction, pergunta) {
   return mensagens.first().content.trim();
 }
 
-export async function processarGerenciamentoVIP(interaction) {
+export async function processarGerenciamentoVIP(
+  interaction,
+  acaoForcada = null
+) {
   if (!interaction.isButton()) return false;
 
-  const acao = ACOES[interaction.customId];
+  const acaoId = acaoForcada || interaction.customId;
+  const acao = ACOES[acaoId];
 
   if (!acao) return false;
 
@@ -126,16 +136,8 @@ export async function processarGerenciamentoVIP(interaction) {
         texto
       );
 
-      const mensagens = {
-        'vip:gerenciar:emoji': 'Emoji do cargo alterado com sucesso.',
-        'vip:gerenciar:cor': 'Cor do cargo alterada com sucesso.',
-        'vip:gerenciar:renomear:cargo': 'Nome do cargo alterado com sucesso.',
-        'vip:gerenciar:renomear:call': 'Nome da call alterado com sucesso.',
-        'vip:gerenciar:limite': 'Limite da call alterado com sucesso.'
-      };
-
       await interaction.editReply({
-        content: mensagens[interaction.customId]
+        content: acao.sucesso
       });
 
       return true;
@@ -161,4 +163,18 @@ export async function processarGerenciamentoVIP(interaction) {
   }
 
   return true;
+}
+
+export async function processarAcaoInternaVIP(
+  interaction,
+  acao
+) {
+  if (!Object.hasOwn(ACOES, acao)) {
+    return false;
+  }
+
+  return processarGerenciamentoVIP(
+    interaction,
+    acao
+  );
 }
