@@ -27,7 +27,7 @@ export const configuracaoTellonymPadrao = {
     corDetalhes: '#C52B50',
     corTexto: '#F5E9ED',
     corTextoSecundario: '#B99DA8',
-    coroaAtivada: true
+    coroaAtivada: false
   },
 
   divisoria: {
